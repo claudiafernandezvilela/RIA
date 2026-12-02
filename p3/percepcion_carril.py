@@ -155,7 +155,159 @@ def _centro_de_fila(lineas, ancho_carril, ref, tol, salto_max):
     return mejor
 
 
+def _a_suelo(u, v, p, cx):
+    """Píxel -> suelo plano, en anchos de carril (X a la derecha, Z hacia
+    delante). Con la perspectiva del perfil, ancho(v) = k * (v - y_horizonte)
+    px corresponde a un ancho de carril, y la focal da la profundidad."""
+    dv = p['k_ancho_carril'] * (np.asarray(v, float) - p['y_horizonte'])
+    return (np.asarray(u, float) - cx) / dv, p['focal_px'] / dv
+
+
+def _a_imagen(X, Z, p, cx):
+    """Suelo (anchos de carril) -> píxel (u, v). Inversa de _a_suelo."""
+    dv = p['focal_px'] / np.asarray(Z, float)
+    return cx + np.asarray(X, float) * dv, p['y_horizonte'] + dv / p['k_ancho_carril']
+
+
+def _centros_desde_borde(mascara, asfalto, p, ancho):
+    """Modo borde exterior (curvas). Al entrar en una curva a la izquierda la
+    cámara solo ve la línea continua exterior, que cruza la imagen en
+    diagonal: cortada en horizontal mide más que una línea y no tiene pareja.
+
+    1. Se sigue la línea de abajo arriba: en la primera fila, el tramo blanco
+       más a la derecha con asfalto al lado (fuera de la línea exterior hay
+       un arcén de asfalto, así que no se exige tierra; el asfalto se mira
+       dejando 3 px de borde difuminado); en las siguientes, el tramo más
+       cercano a la posición prevista por las filas anteriores. Así no se
+       confunde con la base y el poste blancos de las señales.
+    2. Se ajusta x = f(y) en la imagen y se quitan los puntos que se alejan
+       del ajuste (borde_resid_max_px).
+    3. Si la línea seguida tiene huecos es la discontinua central y no el
+       borde (pasa con el robot girado hacia dentro): el carril queda a su
+       derecha en vez de a su izquierda (borde_continua_min).
+    4. Se pasan puntos del ajuste al suelo y el centro del carril se pone
+       medio ancho de carril hacia dentro, en perpendicular a la línea (no en
+       horizontal, que es lo que falla con la línea en diagonal).
+    Devuelve los centros como píxeles [(u, v)] y el número de filas con borde."""
+    cx = ancho / 2.0
+    us, vs = [], []
+    filas = list(range(p['roi_y_max'], p['roi_y_min'] - 1, -p['borde_paso_px']))
+    for y in filas:
+        grosor = p['k_ancho_linea'] * (y - p['y_horizonte'])
+        cand = []
+        for x0, x1 in _tramos(mascara[y]):
+            if not 0.5 * grosor <= (x1 - x0 + 1) <= p['borde_grosor_max'] * grosor:
+                continue
+            a_izq, a_der = _asfalto_a_los_lados(asfalto[y], x0 - 3, x1 + 3,
+                                                p['asfalto_margen'])
+            if a_izq or a_der:
+                cand.append((x0 + x1) / 2.0)
+        if not cand:
+            continue
+        if not us:
+            x = max(cand)
+        else:
+            prev = us[-1]
+            if len(us) >= 2:            # extrapolar con la pendiente de las dos últimas
+                prev += (us[-1] - us[-2]) / (vs[-1] - vs[-2]) * (y - vs[-1])
+            x = min(cand, key=lambda c: abs(c - prev))
+            if abs(x - prev) > p['borde_salto_px']:
+                continue
+        us.append(x)
+        vs.append(y)
+    if len(us) < p['borde_filas_min']:
+        return [], len(us)
+    # Continua (borde exterior, el carril queda a su izquierda) o discontinua
+    # (línea central, el carril queda a su derecha): la continua aparece en
+    # casi todas las filas entre la primera y la última en que se ve; la
+    # discontinua deja huecos
+    span = filas.index(vs[-1]) - filas.index(vs[0]) + 1
+    lado = -1.0 if len(us) / span >= p['borde_continua_min'] else 1.0
+    us, vs = np.array(us), np.array(vs, float)
+    grado = 2 if len(us) >= 2 * p['borde_filas_min'] else 1
+    for _ in range(2):                  # ajuste y una pasada quitando atípicos
+        c = np.polyfit(vs, us, grado)
+        resid = np.abs(np.polyval(c, vs) - us)
+        ok = resid <= p['borde_resid_max_px']
+        if ok.all() or ok.sum() < p['borde_filas_min']:
+            break
+        us, vs = us[ok], vs[ok]
+    if ok.sum() < p['borde_filas_min']:
+        return [], int(ok.sum())
+    v = np.linspace(vs.max(), vs.min(), 12)       # de cerca a lejos
+    X, Z = _a_suelo(np.polyval(c, v), v, p, cx)
+    tX, tZ = np.gradient(X), np.gradient(Z)
+    n = np.hypot(tX, tZ)
+    n[n == 0] = 1.0
+    tX, tZ = tX / n, tZ / n
+    # normal hacia la izquierda de la dirección (tX, tZ): (-tZ, tX); con la
+    # línea discontinua el centro va hacia la derecha (lado = +1)
+    xc, zc = X + lado * 0.5 * tZ, Z - lado * 0.5 * tX
+    bien = zc > 0.05
+    u, vv = _a_imagen(xc[bien], zc[bien], p, cx)
+    return [(float(a), float(b)) for a, b in zip(u, vv)], len(us)
+
+
+# ===================================================================== CNN
+# Alternativa a la visión clásica (carril.metodo = "cnn" en el perfil): una
+# red multitarea (cnn_carril.py) que, a partir de la imagen, da directamente
+# desplazamiento, ángulo, curvatura y validez (con la misma semántica y signos
+# que la salida_suelo de arriba) y, como tarea auxiliar, una máscara de las
+# líneas. Se ejecuta con cv2.dnn desde un fichero ONNX: no necesita torch.
+
+ANCHO_REF, ALTO_REF = 480, 640      # px: imagen de referencia (la del simulador)
+_REDES = {}
+
+
+def entrada_cnn(img_bgr, p):
+    """Imagen -> tensor de entrada de la red (1, 3, alto, ancho), RGB en
+    [0, 1]. Es la MISMA función en el entrenamiento y en la ejecución.
+    1. Si la imagen no es de 480x640 se escala a ese tamaño.
+    2. Se recortan las filas cnn_recorte_y (px sobre la imagen 480x640): el
+       cielo y lo que queda por encima del horizonte no aportan.
+    3. Se escala a cnn_entrada = [ancho, alto] px."""
+    if img_bgr.shape[:2] != (ALTO_REF, ANCHO_REF):
+        img_bgr = cv2.resize(img_bgr, (ANCHO_REF, ALTO_REF), interpolation=cv2.INTER_AREA)
+    y0, y1 = p['cnn_recorte_y']
+    an, al = p['cnn_entrada']
+    rec = cv2.resize(img_bgr[y0:y1], (an, al), interpolation=cv2.INTER_AREA)
+    rgb = rec[:, :, ::-1].astype(np.float32) / 255.0
+    return np.ascontiguousarray(rgb.transpose(2, 0, 1)[None])
+
+
+def _red_cnn(ruta):
+    """Carga (una sola vez) la red ONNX; ruta relativa a p3/."""
+    if not os.path.isabs(ruta):
+        ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), ruta)
+    if ruta not in _REDES:
+        _REDES[ruta] = cv2.dnn.readNetFromONNX(ruta)
+    return _REDES[ruta]
+
+
+def detectar_carril_cnn(img_bgr, p):
+    """Mismo diccionario que detectar_carril, calculado por la red.
+    cnn_escala (opcional, perfil) multiplica desplazamiento, ángulo y
+    curvatura: sirve para corregir en el perfil real un sesgo de escala medido
+    en la calibración sin tocar la red."""
+    red = _red_cnn(p['cnn_modelo'])
+    red.setInput(entrada_cnn(img_bgr, p))
+    reg, seg = red.forward(['reg', 'seg'])
+    desp, ang, curv, validez = (float(v) for v in np.asarray(reg).reshape(-1)[:4])
+    ed, ea, ec = p.get('cnn_escala', [1.0, 1.0, 1.0])
+    return {'valido': 1.0 if validez >= p['validez_min'] else 0.0,
+            'validez': validez,
+            'desplazamiento': float(np.clip(desp * ed, -1, 1)),
+            'angulo': float(np.clip(ang * ea, -1, 1)),
+            'curvatura': float(np.clip(curv * ec, -1, 1)),
+            'puntos': [], 'ajuste': None,
+            'mascara_cnn': np.asarray(seg).reshape(np.asarray(seg).shape[-2:])}
+
+
 def detectar_carril(img_bgr, p):
+    """Detección del carril. Con carril.metodo = "cnn" la hace la red
+    (detectar_carril_cnn); sin la clave o con "opencv", la visión clásica."""
+    if p.get('metodo', 'opencv') == 'cnn':
+        return detectar_carril_cnn(img_bgr, p)
     alto, ancho = img_bgr.shape[:2]
     mascara, asfalto = mascaras(img_bgr, p)
     yh = p['y_horizonte']
@@ -194,6 +346,16 @@ def detectar_carril(img_bgr, p):
         primera = False
 
     validez = peso_total / len(filas)
+    # Pocas filas con pareja de líneas: probar con el borde exterior solo
+    # (opcional; sin la clave en el perfil, el detector es el de antes)
+    if p.get('borde_exterior', False) and sum(q[2] == 2 for q in puntos) < p['filas_min']:
+        centros, n_borde = _centros_desde_borde(mascara, asfalto, p, ancho)
+        n_filas_borde = len(range(p['roi_y_max'], p['roi_y_min'] - 1, -p['borde_paso_px']))
+        validez_borde = p['peso_una_linea'] * n_borde / n_filas_borde
+        if centros and validez_borde > validez:
+            puntos = [(u, int(round(v)), 1, None, None) for u, v in centros
+                      if p['y_horizonte'] < v <= alto]
+            validez = validez_borde
     res = {'valido': 0.0, 'validez': float(validez), 'desplazamiento': 0.0,
            'angulo': 0.0, 'curvatura': 0.0, 'puntos': puntos, 'ajuste': None}
     if len(puntos) < p['filas_min']:
@@ -225,8 +387,94 @@ def detectar_carril(img_bgr, p):
     if grado == 2:
         res['curvatura'] = float(np.clip(2.0 * coef[0] / p['curvatura_max'], -1, 1))
 
+    if p.get('salida_suelo', False):
+        # Opcional: las tres salidas medidas sobre el suelo (en anchos de
+        # carril), sin la perspectiva. En la imagen el desplazamiento de la
+        # fila de abajo depende también de lo girado que esté el robot; en el
+        # suelo, el desplazamiento es la distancia lateral al centro del
+        # carril a la altura de la cámara (Z = 0) y el ángulo, el del carril
+        # respecto al robot, por separado.
+        X, Z = _a_suelo(xs, ys, p, ancho / 2.0)
+        gs = 2 if len(puntos) >= p['filas_parabola'] else 1
+        cs = np.polyfit(Z, X, gs, w=w)              # X = f(Z), anchos de carril
+        # Se evalúa en z_ref (anchos de carril por delante de la cámara): en
+        # las curvas cerradas extrapolar hasta Z = 0 con una parábola se va
+        # demasiado lejos de los puntos vistos
+        z_ref = max(min(p.get('z_ref_suelo', 0.0), Z.max()), 0.0)
+        a0 = np.polyval(cs, z_ref)                  # centro del carril en z_ref
+        b0 = np.polyval(np.polyder(cs), z_ref)      # dX/dZ en z_ref
+        # > 0: robot a la derecha del centro (el centro queda a su izquierda);
+        # en semianchos, como el de la imagen
+        res['desplazamiento'] = float(np.clip(-a0 * np.sqrt(1 + b0 ** 2) / 0.5
+                                              / p['desplazamiento_max'], -1, 1))
+        res['angulo'] = float(np.clip(math.degrees(math.atan(b0)) / p['angulo_max'], -1, 1))
+        res['curvatura'] = (float(np.clip(2.0 * cs[0] / p['curvatura_suelo_max'], -1, 1))
+                            if gs == 2 else 0.0)
+
     res['valido'] = 1.0 if validez >= p['validez_min'] else 0.0
     return res
+
+
+class FiltroCarril:
+    """Suaviza en el tiempo la salida de detectar_carril (solo sensores, vale
+    igual en el simulador y en el robot real). Se activa si el bloque carril
+    tiene filtro_alfa; si no, devuelve la medida tal cual.
+
+      - medida válida y coherente con la anterior: media exponencial
+        f = alfa·nueva + (1 - alfa)·f;
+      - medida válida pero con un salto de desplazamiento > filtro_salto_max
+        respecto a lo filtrado: se trata como un fallo (en la curva el detector
+        salta a veces de un lado a otro entre pasos), salvo que coincida con la
+        medida anterior: entonces el cambio es real y se reinicia con ella;
+      - fallo (inválida o salto): se mantiene el último valor filtrado durante
+        filtro_mantener_pasos pasos con la validez multiplicada por
+        filtro_decaimiento en cada uno; después se olvida (validez 0, valores 0)
+        y la siguiente medida válida se acepta tal cual, aunque salte.
+
+    actualizar(carril) -> (validez, desplazamiento, angulo, curvatura)."""
+
+    def __init__(self, p):
+        self.p = p
+        self.activo = p.get('filtro_alfa') is not None
+        self.reiniciar()
+
+    def reiniciar(self):
+        self.f = None           # [desplazamiento, angulo, curvatura] filtrados
+        self.validez = 0.0
+        self.fallos = 0
+        self.previa = None      # última medida sin filtrar (None si inválida)
+
+    def actualizar(self, carril):
+        if carril['valido']:
+            nueva = np.array([carril['desplazamiento'], carril['angulo'],
+                              carril['curvatura']], dtype=float)
+        if not self.activo:
+            if carril['valido']:
+                return (carril['validez'],) + tuple(nueva)
+            return carril['validez'], 0.0, 0.0, 0.0
+        p = self.p
+        previa, self.previa = self.previa, (nueva if carril['valido'] else None)
+        # dos medidas seguidas que coinciden entre sí pero no con lo filtrado:
+        # el cambio es real (no un salto suelto) y se reinicia con la nueva
+        confirmada = (previa is not None and carril['valido']
+                      and abs(nueva[0] - previa[0]) <= p['filtro_salto_max'])
+        if carril['valido'] and self.f is None:
+            self.f, self.validez, self.fallos = nueva, carril['validez'], 0
+        elif carril['valido'] and abs(nueva[0] - self.f[0]) <= p['filtro_salto_max']:
+            a = p['filtro_alfa']
+            self.f = a * nueva + (1.0 - a) * self.f
+            self.validez, self.fallos = carril['validez'], 0
+        elif confirmada:
+            self.f, self.validez, self.fallos = nueva, carril['validez'], 0
+        else:
+            self.fallos += 1
+            if self.f is not None and self.fallos <= p['filtro_mantener_pasos']:
+                self.validez *= p['filtro_decaimiento']
+            else:
+                self.reiniciar()
+        if self.f is None:
+            return 0.0, 0.0, 0.0, 0.0
+        return (float(self.validez),) + tuple(float(v) for v in self.f)
 
 
 def dibujar(img_bgr, res, p):
@@ -234,7 +482,15 @@ def dibujar(img_bgr, res, p):
     centro del carril, recta ajustada y valores de salida."""
     out = img_bgr.copy()
     alto, ancho = out.shape[:2]
-    out[mascara_blanco(img_bgr, p) > 0] = (0, 200, 0)
+    if 'mascara_cnn' in res:
+        # Máscara de líneas de la red, devuelta a su sitio en la imagen
+        y0, y1 = p['cnn_recorte_y']
+        fy = alto / float(ALTO_REF)
+        y0, y1 = int(y0 * fy), int(y1 * fy)
+        m = cv2.resize(res['mascara_cnn'], (ancho, y1 - y0)) > 0.5
+        out[y0:y1][m] = (0, 200, 0)
+    else:
+        out[mascara_blanco(img_bgr, p) > 0] = (0, 200, 0)
     cv2.line(out, (0, p['y_horizonte']), (ancho, p['y_horizonte']), (255, 0, 255), 1)
     cv2.rectangle(out, (0, p['roi_y_min']), (ancho - 1, p['roi_y_max']), (255, 255, 0), 1)
     for xc, y, n, izq, der in res['puntos']:

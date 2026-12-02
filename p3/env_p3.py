@@ -51,7 +51,7 @@ from rclpy.node import Node
 from rosidl_runtime_py.utilities import get_message, get_service
 from sensor_msgs.msg import Image
 
-from percepcion_carril import cargar_perfil, detectar_carril, preparar_imagen
+from percepcion_carril import FiltroCarril, cargar_perfil, detectar_carril, preparar_imagen
 from percepcion_guia import PercepcionGuia
 
 DIR = os.path.dirname(os.path.abspath(__file__))
@@ -111,6 +111,7 @@ class RoboboSeguirP3Env(gym.Env):
         self.perfil = perfil
         self.pc, self.pg, self.pk = perfil['camara'], perfil['guia'], perfil['carril']
         self.pp, self.ps = perfil['politica'], perfil['seguridad']
+        self.filtro_carril = FiltroCarril(self.pk)
         self.pe = perfil.get('entrenamiento')       # None en el robot real
         self.pasos_max = pasos_max
         self.verbose = verbose
@@ -266,6 +267,7 @@ class RoboboSeguirP3Env(gym.Env):
         self.ultima_accion = np.zeros(2, dtype=np.float32)
         self.guia.reiniciar()
         self._tam_anterior = None
+        self.filtro_carril.reiniciar()
         self._t_carril_valido = time.time()
         self._t_guia_visible = time.time()
         if self.pe is not None:
@@ -281,11 +283,9 @@ class RoboboSeguirP3Env(gym.Env):
         else:
             dtam = 0.0
         self._tam_anterior = tam if visible else None
-        if carril['valido']:
-            desp, ang, curv = carril['desplazamiento'], carril['angulo'], carril['curvatura']
-        else:
-            desp = ang = curv = 0.0
-        obs = np.array([visible, x, tam, dtam, carril['validez'], desp, ang, curv,
+        # Sin filtro_alfa en el perfil, el filtro devuelve la medida tal cual
+        validez, desp, ang, curv = self.filtro_carril.actualizar(carril)
+        obs = np.array([visible, x, tam, dtam, validez, desp, ang, curv,
                         self.ultima_accion[0], self.ultima_accion[1]], dtype=np.float32)
         return obs, carril, (visible, x, tam)
 
@@ -297,8 +297,8 @@ class RoboboSeguirP3Env(gym.Env):
                       [0, 1], solo si se ve al guía. No negativo: con valores
                       negativos el agente aprendía a perder al guía para
                       acabar antes (P1).
-          centrado:   1 - |x del guía|, solo si se ve.
-          carril:     1 - |dc| / semiancho, en [0, 1]; y -k_salida_carril
+          centrado:   1 - |x del guía|, solo si se ve (y si sep <= premios_sep_max_m).
+          carril:     1 - |dc| / semiancho, en [0, 1] (si sep <= premios_sep_max_m); y -k_salida_carril
                       por cada paso con |dc| > semiancho (salida de carril).
           visibilidad: -k_no_visible por paso sin ver al guía.
           suavidad:   -k_suavidad · (|Δv| + |Δw|).
@@ -306,15 +306,23 @@ class RoboboSeguirP3Env(gym.Env):
                       de carril, atasco o parada operativa)."""
         pe = self.pe
         r = 0.0
+        # premios_sep_max_m (opcional): los premios de centrado y de carril solo
+        # se dan con el guía a esa separación o menos. Sin esto, quedarse parado
+        # lejos del guía seguía dando unos +0,3 por paso (c4_s3 se paraba antes
+        # de la curva hasta perder al guía). Las penalizaciones no cambian.
+        cerca = (pe.get('premios_sep_max_m') is None
+                 or (sep is not None and sep <= pe['premios_sep_max_m']))
         if visible and sep is not None:
             d = sep - pe['sep_objetivo_m']
             tol = pe['sep_tolerancia_cerca_m'] if d < 0 else pe['sep_tolerancia_lejos_m']
             r += pe['k_distancia'] * (1.0 - min(abs(d) / tol, 1.0))
-            r += pe['k_centrado_guia'] * (1.0 - abs(x))
+            if cerca:
+                r += pe['k_centrado_guia'] * (1.0 - abs(x))
         elif not visible:
             r -= pe['k_no_visible']
         if dc is not None:
-            r += pe['k_carril'] * (1.0 - min(abs(dc) / pe['semiancho_carril_m'], 1.0))
+            if cerca:
+                r += pe['k_carril'] * (1.0 - min(abs(dc) / pe['semiancho_carril_m'], 1.0))
             if abs(dc) > pe['semiancho_carril_m']:
                 r -= pe['k_salida_carril']
         r -= pe['k_suavidad'] * cambio

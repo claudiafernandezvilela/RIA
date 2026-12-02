@@ -1,0 +1,3 @@
+modelo,config,episodio,pasos,duracion_s,desenlace,sin_intervencion,recompensa,pasos_fuera_carril_pct,salidas_carril,contactos,paradas_guia,paradas_superadas,carril_valido_pct,guia_visible_pct,sep_media_m
+p3_sac_c4_s4,c4,1,109,24.4,fuera_de_carril,0,85.10,1.8,1,0,1,1,88.1,96.3,0.490
+p3_sac_c4_s4,c4,2,93,20.9,guia_perdido,0,69.02,0.0,0,0,1,1,81.7,100.0,0.568

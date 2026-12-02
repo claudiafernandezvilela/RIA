@@ -95,6 +95,13 @@ def modo_entrenar(args):
             modelo = SAC.load(ruta, env=env)
             if os.path.exists(ruta + '_buffer.pkl'):
                 modelo.load_replay_buffer(ruta + '_buffer.pkl')
+            else:
+                # Sin buffer (p. ej. al afinar con otra recompensa): se recogen
+                # learning_starts pasos nuevos antes de volver a actualizar la red,
+                # para no entrenar con un buffer casi vacío
+                modelo.learning_starts = modelo.num_timesteps + HIPER_SAC['learning_starts']
+                print('Sin buffer: se recogen {} pasos antes de entrenar'.format(
+                    HIPER_SAC['learning_starts']))
             print('Continuando {} desde {} pasos'.format(ruta, modelo.num_timesteps))
         else:
             modelo = SAC('MlpPolicy', env, verbose=1, seed=args.semilla, **HIPER_SAC)
