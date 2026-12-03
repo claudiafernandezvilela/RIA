@@ -1,0 +1,11 @@
+modelo,config,episodio,pasos,duracion_s,desenlace,sin_intervencion,recompensa,pasos_fuera_carril_pct,salidas_carril,contactos,paradas_guia,paradas_superadas,carril_valido_pct,guia_visible_pct,sep_media_m
+p3_sac_c4_cnn2_cero,c4,1,500,115.9,completo,1,487.14,0.0,0,0,7,7,100.0,98.8,0.499
+p3_sac_c4_cnn2_cero,c4,2,500,115.8,completo,1,534.33,0.4,1,0,5,5,100.0,99.8,0.473
+p3_sac_c4_cnn2_cero,c4,3,500,115.7,completo,1,510.88,0.2,1,0,4,4,100.0,99.6,0.468
+p3_sac_c4_cnn2_cero,c4,4,228,52.6,contacto,0,211.12,0.0,0,1,2,1,100.0,96.1,0.390
+p3_sac_c4_cnn2_cero,c4,5,500,115.3,completo,1,479.32,0.2,1,0,4,4,100.0,98.0,0.456
+p3_sac_c4_cnn2_cero_36000,c4,1,500,115.4,completo,1,485.21,0.8,1,0,4,4,100.0,99.6,0.451
+p3_sac_c4_cnn2_cero_36000,c4,2,500,115.8,completo,1,513.85,0.0,0,0,4,4,100.0,98.6,0.478
+p3_sac_c4_cnn2_cero_36000,c4,3,316,73.1,guia_perdido,0,294.26,0.0,0,0,4,3,100.0,95.9,0.498
+p3_sac_c4_cnn2_cero_36000,c4,4,500,115.9,completo,1,507.31,0.0,0,0,6,6,100.0,99.4,0.488
+p3_sac_c4_cnn2_cero_36000,c4,5,500,116.0,completo,1,462.01,0.8,1,0,5,5,100.0,98.0,0.492

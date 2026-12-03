@@ -1,0 +1,37 @@
+{
+  "entrada_px": [
+    120,
+    160
+  ],
+  "almacen_px": [
+    144,
+    192
+  ],
+  "columnas": 15,
+  "umbral": 0.5,
+  "validacion": {
+    "sim": {
+      "n": 296,
+      "con_guia": 199,
+      "precision": 0.9896907216494846,
+      "exhaustividad": 0.964824120603015,
+      "falsos_positivos": 2,
+      "no_detectados": 7,
+      "mae_x": 0.01069537361003717,
+      "mae_tamano": 0.013672075807475127,
+      "ancho_cnn_entre_etiqueta": 0.9975669630009093,
+      "corr_tamano_distancia": -0.9413009625604634
+    },
+    "real": {
+      "n": 53,
+      "con_guia": 33,
+      "precision": 1.0,
+      "exhaustividad": 1.0,
+      "falsos_positivos": 0,
+      "no_detectados": 0,
+      "mae_x": 0.020185390325507743,
+      "mae_tamano": 0.31000357407789964,
+      "ancho_cnn_entre_etiqueta": 0.5929004860801645
+    }
+  }
+}

@@ -26,6 +26,12 @@ Cuando el guía deja de verse se conservan la última x (hacia qué lado se
 perdió) y el último tamaño (si se perdió por estar muy cerca, la política
 sigue "viéndolo" cerca, como obs_memoria de la P2).
 
+Con "metodo": "cnn" en el bloque guia del perfil, en vez de detected_object
+se usa la red propia (cnn_guia.py, ONNX con cv2.dnn) sobre la imagen de la
+cámara en cada paso (procesar_imagen). La red da x y ancho con la misma
+escala que detected_object en el simulador (se entrenó con sus cajas), así
+que la observación y la política no cambian.
+
 Detecciones descartadas:
     - etiqueta distinta de la del perfil;
     - confianza < confianza_min;
@@ -33,7 +39,53 @@ Detecciones descartadas:
       pocos píxeles cuando el guía está saliendo por el borde de la imagen).
 """
 
+import os
 import time
+
+ANCHO_REF, ALTO_REF = 480, 640      # px: imagen de referencia (la del simulador)
+ALMACEN = (144, 192)                # px (ancho, alto): paso intermedio, igual que en cnn_guia.py
+_REDES = {}
+
+
+# ===================================================================== CNN
+def entrada_guia(img_bgr, p):
+    """Imagen preparada (preparar_imagen) -> tensor (1, 3, alto, ancho) RGB
+    en [0, 1]. Es la MISMA cadena que en el entrenamiento (cnn_guia.py):
+    480x640 -> ALMACEN (INTER_AREA) -> cnn_entrada (bilineal)."""
+    import cv2
+    import numpy as np
+    if img_bgr.shape[:2] != (ALTO_REF, ANCHO_REF):
+        img_bgr = cv2.resize(img_bgr, (ANCHO_REF, ALTO_REF), interpolation=cv2.INTER_AREA)
+    img = cv2.resize(img_bgr, ALMACEN, interpolation=cv2.INTER_AREA)
+    an, al = p['cnn_entrada']
+    img = cv2.resize(img, (an, al), interpolation=cv2.INTER_LINEAR)
+    rgb = img[:, :, ::-1].astype(np.float32) / 255.0
+    return np.ascontiguousarray(rgb.transpose(2, 0, 1)[None])
+
+
+def decodificar_guia(salida):
+    """Salida de la red (3 x columnas: calor, desfase, ancho, ya con
+    sigmoide) -> dict con confianza (calor máximo), cx y w (fracción del
+    ancho de la imagen, cx = 0 borde izquierdo) y el calor por columna."""
+    import numpy as np
+    o = np.asarray(salida, dtype=np.float32).reshape(3, -1)
+    calor, desfase, ancho = o
+    j = int(np.argmax(calor))
+    n = calor.size
+    return {'confianza': float(calor[j]), 'cx': float((j + desfase[j]) / n),
+            'w': float(ancho[j]), 'calor': calor}
+
+
+def detectar_guia_cnn(img_bgr, p):
+    import cv2
+    ruta = p['cnn_modelo']
+    if not os.path.isabs(ruta):
+        ruta = os.path.join(os.path.dirname(os.path.abspath(__file__)), ruta)
+    if ruta not in _REDES:
+        _REDES[ruta] = cv2.dnn.readNetFromONNX(ruta)
+    red = _REDES[ruta]
+    red.setInput(entrada_guia(img_bgr, p))
+    return decodificar_guia(red.forward('guia'))
 
 
 class PercepcionGuia:
@@ -46,10 +98,33 @@ class PercepcionGuia:
         self.tamano = 0.0
         self.confianza = 0.0
         self.ultimo_msg = None      # para registro
+        self.ultimo_cnn = None      # para registro (metodo cnn)
+        self.usa_imagen = p.get('metodo', 'detected_object') == 'cnn'
+
+    def procesar_imagen(self, img_bgr):
+        """Solo con metodo = cnn: detecta al guía en la imagen preparada.
+        True si la detección se acepta (confianza >= cnn_umbral y ancho >=
+        ancho_min_px); si no, no cambia nada y "visible" caduca por
+        antigüedad igual que con detected_object."""
+        p = self.p
+        res = detectar_guia_cnn(img_bgr, p)
+        self.ultimo_cnn = res
+        if res['confianza'] < p['cnn_umbral'] or res['w'] * self.ancho < p['ancho_min_px']:
+            return False
+        self.x = max(-1.0, min(1.0, 2.0 * res['cx'] - 1.0))
+        # cnn_escala_tamano (perfil, opcional): corrige en el real un sesgo de
+        # escala del tamaño medido en la calibración, sin tocar la red
+        self.tamano = max(0.0, min(1.0, res['w'] * self.ancho / p['ancho_ref_px']
+                                   * p.get('cnn_escala_tamano', 1.0)))
+        self.confianza = res['confianza']
+        self.t_ultima = time.time()
+        return True
 
     def aceptar(self, msg):
         """Comprueba un mensaje DetectedObject; True si se acepta."""
         p = self.p
+        if self.usa_imagen:
+            return False
         if p.get('etiqueta') and msg.label != p['etiqueta']:
             return False
         if msg.confidence < p['confianza_min'] or msg.width < p['ancho_min_px']:

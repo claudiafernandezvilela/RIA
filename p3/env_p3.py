@@ -10,7 +10,8 @@ se usa la información privilegiada del simulador para la recompensa, el
 fin de episodio y las métricas. NUNCA para la observación.
 
 Observación (Box float32, dimensión 10) — solo sensores del Robobo
-    [0] guia_visible       {0, 1}   detected_object reciente (percepcion_guia)
+    [0] guia_visible       {0, 1}   detección reciente (detected_object o CNN propia,
+                                    según guia.metodo; percepcion_guia)
     [1] guia_x             [-1, 1]  posición horizontal (> 0 derecha; ±1 ≈ ±25°)
     [2] guia_tamano        [0, 1]   ancho de la caja / ancho_ref_px
     [3] guia_delta_tamano  [-1, 1]  variación del tamaño desde el paso anterior
@@ -276,7 +277,10 @@ class RoboboSeguirP3Env(gym.Env):
     def _observacion(self):
         """(obs, carril, (visible, x, tamaño)) a partir de la última imagen
         y de la última detección del guía."""
-        carril = detectar_carril(self._imagen(), self.pk)
+        img = self._imagen()
+        carril = detectar_carril(img, self.pk)
+        if self.guia.usa_imagen:            # guia.metodo = "cnn": red propia sobre la imagen
+            self.guia.procesar_imagen(img)
         visible, x, tam = self.guia.observacion()
         if visible and self._tam_anterior is not None:
             dtam = np.clip((tam - self._tam_anterior) / self.pp['delta_tamano_max'], -1, 1)
@@ -290,7 +294,7 @@ class RoboboSeguirP3Env(gym.Env):
         return obs, carril, (visible, x, tam)
 
     # ======================================================= recompensa
-    def _recompensa(self, visible, x, sep, dc, cambio, choque, fin_malo):
+    def _recompensa(self, visible, x, sep, dc, cambio, choque, fin_malo, giro=0.0):
         """Solo simulación (usa la separación y la distancia al centro del
         carril reales). Términos, con los pesos del bloque entrenamiento:
           distancia:  1 - |sep - sep_objetivo| / tol (tol asimétrica), en
@@ -301,6 +305,10 @@ class RoboboSeguirP3Env(gym.Env):
           carril:     1 - |dc| / semiancho, en [0, 1] (si sep <= premios_sep_max_m); y -k_salida_carril
                       por cada paso con |dc| > semiancho (salida de carril).
           visibilidad: -k_no_visible por paso sin ver al guía.
+          búsqueda (opcional, k_buscar): sin ver al guía y con la última x
+                      vista a un lado (|x| > buscar_x_min), + k_buscar · giro
+                      hacia ese lado (giro = acción w en [-1, 1], > 0
+                      izquierda). Solo usa la observación (la última x).
           suavidad:   -k_suavidad · (|Δv| + |Δw|).
           finales:    r_choque (contacto); r_perdido (guía perdido, fuera
                       de carril, atasco o parada operativa)."""
@@ -320,6 +328,10 @@ class RoboboSeguirP3Env(gym.Env):
                 r += pe['k_centrado_guia'] * (1.0 - abs(x))
         elif not visible:
             r -= pe['k_no_visible']
+            # c4_cnn: al perder al guía por un lado en una curva, la política
+            # se paraba y giraba a un lado y a otro hasta perderlo del todo
+            if pe.get('k_buscar') and abs(x) > pe.get('buscar_x_min', 0.2):
+                r += pe['k_buscar'] * max(0.0, -math.copysign(1.0, x) * giro)
         if dc is not None:
             if cerca:
                 r += pe['k_carril'] * (1.0 - min(abs(dc) / pe['semiancho_carril_m'], 1.0))
@@ -393,8 +405,9 @@ class RoboboSeguirP3Env(gym.Env):
                        or ahora - self._t_guia_visible > pe['sin_ver_max'])
             fuera = dc is not None and abs(dc) > pe['fuera_carril_max_m']
             atascado = self._atasco(v)
+            giro = float(accion[1]) * pp.get('signo_w', 1)      # > 0 izquierda
             r = self._recompensa(visible, x, sep, dc, cambio, choque,
-                                 perdido or fuera or atascado or parada)
+                                 perdido or fuera or atascado or parada, giro=giro)
 
         terminated = bool(choque or perdido or fuera or atascado or parada)
         truncated = bool(self.pasos >= self.pasos_max)
