@@ -78,7 +78,24 @@ def cargar_perfil(ruta):
 def preparar_imagen(img_bgr, camara):
     """Deja la imagen como la vería una persona detrás del robot: el
     simulador la entrega volteada en horizontal (FlipPhoneCamera), y se
-    vuelve a voltear si el perfil lo indica."""
+    vuelve a voltear si el perfil lo indica.
+
+    Si la imagen no llega con el tamaño del perfil (ancho x alto, 480x640
+    en el simulador; en el real depende de la app), se lleva a ese tamaño
+    igual que las fotos reales del entrenamiento de las CNN
+    (dataset_carril.a_480x640): se recorta a la proporción y se escala. En
+    el simulador no cambia nada."""
+    ancho, alto = int(camara.get('ancho', 480)), int(camara.get('alto', 640))
+    h, w = img_bgr.shape[:2]
+    if (w, h) != (ancho, alto):
+        prop = alto / float(ancho)
+        if abs(h / float(w) - prop) > 0.02:
+            if h / float(w) > prop:          # más alta: se quita lo de arriba (el suelo cercano importa)
+                img_bgr = img_bgr[h - int(round(w * prop)):]
+            else:                            # más ancha: se recorta centrada
+                nw = int(round(h / prop))
+                img_bgr = img_bgr[:, (w - nw) // 2:(w - nw) // 2 + nw]
+        img_bgr = cv2.resize(img_bgr, (ancho, alto), interpolation=cv2.INTER_AREA)
     if camara.get('espejo_horizontal', False):
         return cv2.flip(img_bgr, 1)
     return img_bgr

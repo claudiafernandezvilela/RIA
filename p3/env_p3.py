@@ -8,6 +8,8 @@ ajustable sale del perfil (perfiles/perfil_sim.json o perfil_real.json).
 El perfil del simulador tiene además el bloque "entrenamiento"; si existe,
 se usa la información privilegiada del simulador para la recompensa, el
 fin de episodio y las métricas. NUNCA para la observación.
+Con el bloque "ruido" (solo simulación, ruido.py) se perturban la salida
+de la percepción y las órdenes a los motores (domain randomization).
 
 Observación (Box float32, dimensión 10) — solo sensores del Robobo
     [0] guia_visible       {0, 1}   detección reciente (detected_object o CNN propia,
@@ -54,6 +56,7 @@ from sensor_msgs.msg import Image
 
 from percepcion_carril import FiltroCarril, cargar_perfil, detectar_carril, preparar_imagen
 from percepcion_guia import PercepcionGuia
+from ruido import Ruido
 
 DIR = os.path.dirname(os.path.abspath(__file__))
 NS_BASE = '/robobo/robot_0/base'
@@ -114,6 +117,11 @@ class RoboboSeguirP3Env(gym.Env):
         self.pp, self.ps = perfil['politica'], perfil['seguridad']
         self.filtro_carril = FiltroCarril(self.pk)
         self.pe = perfil.get('entrenamiento')       # None en el robot real
+        # Ruido de simulación (ruido.py): solo si el perfil tiene el bloque
+        self.ruido = Ruido(perfil.get('ruido'))
+        if self.ruido.activo and self.pe is None:
+            raise ValueError('El bloque "ruido" es solo para simulación (el perfil no tiene '
+                             '"entrenamiento": ¿es el del robot real?)')
         self.pasos_max = pasos_max
         self.verbose = verbose
 
@@ -267,6 +275,7 @@ class RoboboSeguirP3Env(gym.Env):
         self.pasos = 0
         self.ultima_accion = np.zeros(2, dtype=np.float32)
         self.guia.reiniciar()
+        self.ruido.nuevo_episodio()
         self._tam_anterior = None
         self.filtro_carril.reiniciar()
         self._t_carril_valido = time.time()
@@ -278,10 +287,10 @@ class RoboboSeguirP3Env(gym.Env):
         """(obs, carril, (visible, x, tamaño)) a partir de la última imagen
         y de la última detección del guía."""
         img = self._imagen()
-        carril = detectar_carril(img, self.pk)
+        carril = self.ruido.carril(detectar_carril(img, self.pk))
         if self.guia.usa_imagen:            # guia.metodo = "cnn": red propia sobre la imagen
             self.guia.procesar_imagen(img)
-        visible, x, tam = self.guia.observacion()
+        visible, x, tam = self.ruido.guia(*self.guia.observacion())
         if visible and self._tam_anterior is not None:
             dtam = np.clip((tam - self._tam_anterior) / self.pp['delta_tamano_max'], -1, 1)
         else:
@@ -356,6 +365,8 @@ class RoboboSeguirP3Env(gym.Env):
             self._spin(0.5)
             self._fijar_tilt()          # el reinicio devuelve la cámara a su sitio
         self._reiniciar_estado()
+        if self.ruido.activo:
+            print('[ruido] ' + self.ruido.resumen())
         t = time.time()
         self._spin(0.3)                 # deja llegar detecciones del guía
         self._esperar_imagen(t)
@@ -374,7 +385,7 @@ class RoboboSeguirP3Env(gym.Env):
             v = max(0.0, v)
         w = float(accion[1]) * pp['w_max'] * pp.get('signo_w', 1)
         t_orden = time.time()
-        self._publicar(v, w)
+        self._publicar(*self.ruido.orden(v, w))     # sin bloque ruido: (v, w) tal cual
 
         # 2. Dejar actuar un periodo de control y esperar una imagen nueva
         self._spin(ps['periodo_control'])

@@ -1,0 +1,4 @@
+modelo,config,episodio,pasos,duracion_s,desenlace,sin_intervencion,recompensa,pasos_fuera_carril_pct,salidas_carril,contactos,paradas_guia,paradas_superadas,carril_valido_pct,guia_visible_pct,sep_media_m
+p3_sac_c4_ruido,c4,1,500,119.4,completo,1,577.01,0.0,0,0,3,3,100.0,99.4,0.519
+p3_sac_c4_ruido,c4,2,500,120.7,completo,1,615.08,0.0,0,0,8,8,100.0,99.4,0.494
+p3_sac_c4_ruido,c4,3,500,119.1,completo,1,608.10,0.0,0,0,3,3,100.0,99.0,0.514

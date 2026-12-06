@@ -12,9 +12,14 @@ Uso (desde p3/, dentro del contenedor):
     python3 train_p3.py --aleatorio --episodios 3 --config c4
     python3 train_p3.py --entrenar --pasos 30000 --semilla 1 --etiqueta c4_s1
     python3 train_p3.py --entrenar --continuar --pasos 10000 --etiqueta c4_s1
+    python3 train_p3.py --entrenar --continuar --desde c4_cnn3 --etiqueta c4_ruido \
+        --perfil perfiles/perfil_sim_ruido.json --pasos 15000
+    python3 train_p3.py --evaluar --etiqueta c4_cnn3 --perfil perfiles/perfil_eval_tam080.json \
+        --sufijo tam080 --episodios 3
     python3 train_p3.py --evaluar --etiqueta c4_s1 --episodios 3 --config c4
     python3 train_p3.py --evaluar --etiqueta c4_s1 --paso 24000 --episodios 3
-    python3 train_p3.py --evaluar --etiqueta c4_s1 --perfil perfiles/perfil_real.json
+    python3 train_p3.py --evaluar --etiqueta c4_cnn3 --perfil perfiles/perfil_real.json
+        (robot real: resultados en eval/<etiqueta>_real/, Intro antes de cada episodio)
 
 Salidas:
     modelos/p3_sac_<etiqueta>.zip        modelo
@@ -89,12 +94,14 @@ def modo_entrenar(args):
     env = Monitor(env, filename=os.path.join(RUTA_LOGS, 'monitor_' + args.etiqueta),
                   info_keywords=('choque', 'perdido', 'fuera_max', 'atascado',
                                  'parada_operativa'),
-                  override_existing=not args.continuar)
+                  override_existing=not args.continuar or bool(args.desde))
     try:
         if args.continuar:
-            modelo = SAC.load(ruta, env=env)
-            if os.path.exists(ruta + '_buffer.pkl'):
-                modelo.load_replay_buffer(ruta + '_buffer.pkl')
+            # --desde: se parte de otro modelo y se guarda con la etiqueta nueva
+            origen = ruta_modelo(args.desde) if args.desde else ruta
+            modelo = SAC.load(origen, env=env)
+            if os.path.exists(origen + '_buffer.pkl'):
+                modelo.load_replay_buffer(origen + '_buffer.pkl')
             else:
                 # Sin buffer (p. ej. al afinar con otra recompensa): se recogen
                 # learning_starts pasos nuevos antes de volver a actualizar la red,
@@ -102,7 +109,7 @@ def modo_entrenar(args):
                 modelo.learning_starts = modelo.num_timesteps + HIPER_SAC['learning_starts']
                 print('Sin buffer: se recogen {} pasos antes de entrenar'.format(
                     HIPER_SAC['learning_starts']))
-            print('Continuando {} desde {} pasos'.format(ruta, modelo.num_timesteps))
+            print('Continuando {} desde {} pasos -> {}'.format(origen, modelo.num_timesteps, ruta))
         else:
             modelo = SAC('MlpPolicy', env, verbose=1, seed=args.semilla, **HIPER_SAC)
         chk = CheckpointCallback(save_freq=args.cada,
@@ -184,7 +191,9 @@ def paradas_del_guia(t, gx, gz, t_fin, fin_malo, quieto_mm=5.0, min_s=1.0, marge
     return paradas, superadas
 
 
-def evaluar(env, politica, episodios, config, carpeta, prefijo):
+def evaluar(env, politica, episodios, config, carpeta, prefijo, esperar=False):
+    """esperar: robot real (sin reinicio del simulador): antes de cada
+    episodio se espera a que se coloquen los robots y se pulse Intro."""
     os.makedirs(carpeta, exist_ok=True)
     ruta_ep = os.path.join(carpeta, 'episodios.csv')
     nuevo = not os.path.exists(ruta_ep)
@@ -196,6 +205,11 @@ def evaluar(env, politica, episodios, config, carpeta, prefijo):
                       'salidas_carril', 'contactos', 'paradas_guia', 'paradas_superadas',
                       'carril_valido_pct', 'guia_visible_pct', 'sep_media_m'])
     for ep in range(1, episodios + 1):
+        if esperar:
+            env._detener()
+            input('\nEpisodio {}/{}: coloca el seguidor detrás del guía (~0,45 m entre '
+                  'centros, centrado en el carril) y pulsa Intro (Ctrl+C para parar)... '
+                  .format(ep, episodios))
         obs, _ = env.reset()
         ruta = os.path.join(carpeta, '{}_{}_ep{}.csv'.format(prefijo, config, ep))
         t0 = time.time()
@@ -203,31 +217,43 @@ def evaluar(env, politica, episodios, config, carpeta, prefijo):
         with open(ruta, 'w', newline='') as f:
             w = csv.writer(f)
             w.writerow(CAMPOS_PASO)
+            interrumpido = False
             while True:
-                accion = politica(obs)
-                obs_ant = obs
-                obs, r, term, trunc, info = env.step(accion)
-                R += r
-                fuera = bool(info['fuera_de_carril'])
-                salidas += int(fuera and not fuera_prev)
-                fuera_prev = fuera
-                pose = info['pose_sim'] or (None, None, None)
-                gpos = info['guia_sim'] or (None, None)
-                fila = [_f(info['t'] - t0, '{:.3f}'), env.pasos, config,
-                        _f(info['v']), _f(info['w']), _f(float(accion[0])),
-                        _f(float(accion[1]))] + [_f(float(o)) for o in obs] + [
-                        int(info['carril_valido']), _f(info['guia_confianza'], '{:.3f}'),
-                        int(info['parada_operativa']), _f(r), _f(info['separacion_m']),
-                        _f(info['dist_carril_m']), _f(info['fuera_de_carril']),
-                        _f(pose[0], '{:.1f}'), _f(pose[1], '{:.1f}'), _f(pose[2], '{:.1f}'),
-                        _f(gpos[0], '{:.1f}'), _f(gpos[1], '{:.1f}')]
-                w.writerow(fila)
-                filas.append((info['t'] - t0, info, gpos))
-                if term or trunc:
+                try:
+                    accion = politica(obs)
+                    obs_ant = obs
+                    obs, r, term, trunc, info = env.step(accion)
+                    R += r
+                    fuera = bool(info['fuera_de_carril'])
+                    salidas += int(fuera and not fuera_prev)
+                    fuera_prev = fuera
+                    pose = info['pose_sim'] or (None, None, None)
+                    gpos = info['guia_sim'] or (None, None)
+                    fila = [_f(info['t'] - t0, '{:.3f}'), env.pasos, config,
+                            _f(info['v']), _f(info['w']), _f(float(accion[0])),
+                            _f(float(accion[1]))] + [_f(float(o)) for o in obs] + [
+                            int(info['carril_valido']), _f(info['guia_confianza'], '{:.3f}'),
+                            int(info['parada_operativa']), _f(r), _f(info['separacion_m']),
+                            _f(info['dist_carril_m']), _f(info['fuera_de_carril']),
+                            _f(pose[0], '{:.1f}'), _f(pose[1], '{:.1f}'), _f(pose[2], '{:.1f}'),
+                            _f(gpos[0], '{:.1f}'), _f(gpos[1], '{:.1f}')]
+                    w.writerow(fila)
+                    filas.append((info['t'] - t0, info, gpos))
+                    if term or trunc:
+                        break
+                except KeyboardInterrupt:
+                    # Robot real: Ctrl+C = intervención humana (se para el robot y
+                    # el episodio se guarda como 'intervencion')
+                    env._detener()
+                    if not esperar or not filas:
+                        raise
+                    interrumpido = True
                     break
         n = len(filas)
         infos = [q[1] for q in filas]
-        if infos[-1]['choque']:
+        if interrumpido:
+            desenlace = 'intervencion'
+        elif infos[-1]['choque']:
             desenlace = 'contacto'
         elif infos[-1]['perdido']:
             desenlace = 'guia_perdido'
@@ -274,11 +300,18 @@ def modo_evaluar(args):
     print('Modelo: {}.zip'.format(ruta))
     perfil = cargar_perfil(ruta_perfil)
     print('Perfil: {}'.format(ruta_perfil))
+    real = 'entrenamiento' not in perfil         # robot real: sin información privilegiada
+    nombre = args.etiqueta + ('_real' if real else '') + ('_' + args.sufijo if args.sufijo else '')
+    carpeta = os.path.join(RUTA_EVAL, nombre)
+    print('Resultados en {}'.format(carpeta))
+    if real:
+        print('Robot real: resultados en {} (sin reinicio: se espera Intro antes de '
+              'cada episodio)'.format(carpeta))
     env = RoboboSeguirP3Env(perfil, pasos_max=args.pasos_max)
     try:
         modelo = SAC.load(ruta)
         evaluar(env, lambda o: modelo.predict(o, deterministic=True)[0], args.episodios,
-                args.config, os.path.join(RUTA_EVAL, args.etiqueta), prefijo)
+                args.config, carpeta, prefijo, esperar=real)
     finally:
         env.close()
 
@@ -311,6 +344,11 @@ def main():
                     help='pasos por episodio (500 x 0,24 s ≈ 2 min)')
     ap.add_argument('--semilla', type=int, default=1)
     ap.add_argument('--continuar', action='store_true')
+    ap.add_argument('--desde', default=None,
+                    help='con --continuar: etiqueta del modelo de partida (se guarda con --etiqueta)')
+    ap.add_argument('--sufijo', default=None,
+                    help='al evaluar: resultados en eval/<etiqueta>_<sufijo>/ (otro perfil, '
+                         'p. ej. con ruido, sin mezclar con la evaluación normal)')
     ap.add_argument('--cada', type=int, default=2000, help='pasos entre puntos de control')
     ap.add_argument('--episodios', type=int, default=3)
     ap.add_argument('--paso', type=int, default=None,
