@@ -40,3 +40,6 @@ p3/datos_cnn/
 p3/modelos/*_buffer.pkl
 p3/modelos/cnn_4000/
 p3/modelos/chk_*/
+
+# Imágenes de las evaluaciones en el robot real (anotadas y crudas/): pesan cientos de MB, se quedan en local
+p3/eval/*/img_*/

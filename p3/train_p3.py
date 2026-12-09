@@ -191,6 +191,43 @@ def paradas_del_guia(t, gx, gz, t_fin, fin_malo, quieto_mm=5.0, min_s=1.0, marge
     return paradas, superadas
 
 
+SELLO = time.strftime('%H%M%S')
+
+
+def guardar_imagen_paso(env, carpeta, ep, accion, obs, carril):
+    """Robot real: imagen anotada de un paso (lo que percibe la política)."""
+    import cv2
+    from percepcion_carril import dibujar
+    img = getattr(env, 'ultima_img', None)
+    if img is None:
+        return
+    out = dibujar(img, carril, env.pk)
+    h, w = out.shape[:2]
+    g = env.guia
+    if obs[0] > 0.5:
+        cx = int((obs[1] + 1) / 2 * w)
+        cv2.line(out, (cx, 0), (cx, h), (0, 0, 255), 2)
+    if g.ultima_fila is not None:
+        cv2.line(out, (0, g.ultima_fila), (w, g.ultima_fila), (255, 0, 255), 2)
+    lineas = ['paso {} v={:+.2f} w={:+.2f}'.format(env.pasos, accion[0], accion[1]),
+              'guia vis={:.0f} x={:+.2f} tam={:.2f} conf={:.2f} d={}'.format(
+                  obs[0], obs[1], obs[2], g.confianza,
+                  '{:.2f}'.format(g.ultima_dist) if g.ultima_dist else '-'),
+              'carril val={:.2f} desp={:+.2f} ang={:+.2f}'.format(obs[4], obs[5], obs[6])]
+    for i, t in enumerate(lineas):
+        y = h - 60 + 20 * i
+        cv2.putText(out, t, (5, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 3)
+        cv2.putText(out, t, (5, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 1)
+    env.publicar_anotada(out)
+    d = os.path.join(carpeta, 'img_{}_ep{}'.format(SELLO, ep))
+    os.makedirs(os.path.join(d, 'crudas'), exist_ok=True)
+    # sin anotar (480x640 ya preparada): para etiquetar y reentrenar las CNN
+    cv2.imwrite(os.path.join(d, 'crudas', 'paso_{:03d}.jpg'.format(env.pasos)), img,
+                [cv2.IMWRITE_JPEG_QUALITY, 95])
+    cv2.imwrite(os.path.join(d, 'paso_{:03d}.jpg'.format(env.pasos)), out,
+                [cv2.IMWRITE_JPEG_QUALITY, 70])
+
+
 def evaluar(env, politica, episodios, config, carpeta, prefijo, esperar=False):
     """esperar: robot real (sin reinicio del simulador): antes de cada
     episodio se espera a que se coloquen los robots y se pulse Intro."""
@@ -239,6 +276,9 @@ def evaluar(env, politica, episodios, config, carpeta, prefijo, esperar=False):
                             _f(gpos[0], '{:.1f}'), _f(gpos[1], '{:.1f}')]
                     w.writerow(fila)
                     filas.append((info['t'] - t0, info, gpos))
+                    if esperar:
+                        guardar_imagen_paso(env, carpeta, ep, accion, obs,
+                                            env.ultimo_carril)
                     if term or trunc:
                         break
                 except KeyboardInterrupt:

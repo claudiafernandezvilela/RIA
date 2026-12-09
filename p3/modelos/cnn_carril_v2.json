@@ -1,0 +1,98 @@
+{
+  "perfil_carril": {
+    "cnn_recorte_y": [
+      160,
+      640
+    ],
+    "cnn_entrada": [
+      128,
+      128
+    ]
+  },
+  "etiquetas": {
+    "semiancho_m": 0.12,
+    "desplazamiento_max": 1.0,
+    "adelanto_ang_m": 0.15,
+    "angulo_max": 45.0,
+    "curv_desde_m": 0.05,
+    "curv_hasta_m": 0.45,
+    "curvatura_max": 2.5,
+    "valido_dc_max_m": 0.2,
+    "valido_angulo_max": 45.0
+  },
+  "umbrales_mascara": {
+    "sim": {
+      "blanco_s_max": 40,
+      "blanco_v_min": 200,
+      "asfalto_s_max": 40,
+      "asfalto_v_max": 90
+    },
+    "real": {
+      "blanco_s_max": 45,
+      "blanco_v_min": 175,
+      "asfalto_s_max": 55,
+      "asfalto_v_max": 115
+    }
+  },
+  "metricas_prueba": {
+    "cnn_recta": {
+      "valido": 1.0,
+      "mae_desp": 0.0405883554223692,
+      "signo_desp": 1.0,
+      "mae_ang": 0.0131584530211209,
+      "corr_ang": 0.9983975966442847,
+      "corr_curv": -0.10943844985078828
+    },
+    "opencv_recta": {
+      "valido": 1.0,
+      "mae_desp": 0.2575547390654134,
+      "signo_desp": 0.9722222222222222,
+      "mae_ang": 0.02008551850946582,
+      "corr_ang": 0.9933868620605646,
+      "corr_curv": -0.19010915568333822
+    },
+    "cnn_curva": {
+      "valido": 1.0,
+      "mae_desp": 0.11567594128395689,
+      "signo_desp": 1.0,
+      "mae_ang": 0.10075772423159732,
+      "corr_ang": 0.9154993029306296,
+      "corr_curv": 0.8818115918950833
+    },
+    "opencv_curva": {
+      "valido": 0.8611111111111112,
+      "mae_desp": 0.399687115625976,
+      "signo_desp": 0.8395061728395061,
+      "mae_ang": 0.27429071004645006,
+      "corr_ang": 0.620466781517852,
+      "corr_curv": 0.5613490484719571
+    },
+    "real": {
+      "precision_seg": 0.5462012320328542,
+      "exhaustividad_seg": 0.9699179580674567,
+      "iou_seg": 0.5371024734982333
+    }
+  },
+  "entrenamiento": {
+    "iteraciones": 4000,
+    "lote": 64,
+    "lr": 0.002,
+    "peso_reg": 4.0,
+    "semilla": 0,
+    "n_entrenamiento_regresion": 4964,
+    "n_entrenamiento_reales": 1184,
+    "n_entrenamiento_sim_sin_pose": 846,
+    "lote_regresion": 32,
+    "lote_reales": 16,
+    "lote_sim_sin_pose": 16,
+    "n_validacion": 1235,
+    "archivos": [
+      "real.npz",
+      "real_robot.npz",
+      "sim_dataset_sim.npz",
+      "sim_dataset_sim2.npz",
+      "sim_pan.npz",
+      "sim_sin_pose.npz"
+    ]
+  }
+}

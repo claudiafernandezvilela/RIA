@@ -198,9 +198,32 @@ class RoboboSeguirP3Env(gym.Env):
         return False
 
     def _publicar(self, v, w):
+        # politica.correccion_w (opcional, robot real): el Robobo real gira
+        # más que lo ordenado (medido con calibrar_real.py --motores); se
+        # multiplica la w enviada para que gire como en el simulador
+        # Con correccion_w_marcha, la corrección depende de la velocidad: el
+        # giro sobre sí mismo (v ~ 0) sale amplificado, pero avanzando las
+        # diferencias pequeñas entre ruedas casi no hacen girar. Se interpola
+        # entre correccion_w (v = 0) y correccion_w_marcha (v >= v_marcha).
+        c0 = self.pp.get('correccion_w', 1.0)
+        c1 = self.pp.get('correccion_w_marcha', c0)
+        f = min(1.0, max(0.0, abs(v) / self.pp.get('v_marcha', 0.05)))
+        w = w * (c0 + (c1 - c0) * f)
         m = Twist()
         m.linear.x, m.angular.z = float(v), float(w)
         self.pub_vel.publish(m)
+
+    def publicar_anotada(self, img):
+        """Publica una imagen BGR en /p3/anotada (verla en directo con
+        rqt_image_view). Solo la usan la evaluación real y calibrar_real.py."""
+        if getattr(self, '_pub_anotada', None) is None:
+            self._pub_anotada = self.nodo.create_publisher(Image, '/p3/anotada', 1)
+        m = Image()
+        m.height, m.width = int(img.shape[0]), int(img.shape[1])
+        m.encoding = 'bgr8'
+        m.step = m.width * 3
+        m.data = np.ascontiguousarray(img).tobytes()
+        self._pub_anotada.publish(m)
 
     def _detener(self):
         for _ in range(3):
@@ -274,6 +297,7 @@ class RoboboSeguirP3Env(gym.Env):
     def _reiniciar_estado(self):
         self.pasos = 0
         self.ultima_accion = np.zeros(2, dtype=np.float32)
+        self._vw_suave = None               # (v, w) suavizados (politica.suavizado, solo real)
         self.guia.reiniciar()
         self.ruido.nuevo_episodio()
         self._tam_anterior = None
@@ -287,7 +311,9 @@ class RoboboSeguirP3Env(gym.Env):
         """(obs, carril, (visible, x, tamaño)) a partir de la última imagen
         y de la última detección del guía."""
         img = self._imagen()
+        self.ultima_img = img               # para guardar imágenes en la evaluación real
         carril = self.ruido.carril(detectar_carril(img, self.pk))
+        self.ultimo_carril = carril
         if self.guia.usa_imagen:            # guia.metodo = "cnn": red propia sobre la imagen
             self.guia.procesar_imagen(img)
         visible, x, tam = self.ruido.guia(*self.guia.observacion())
@@ -384,6 +410,25 @@ class RoboboSeguirP3Env(gym.Env):
         if pp.get('v_sin_marcha_atras', False):
             v = max(0.0, v)
         w = float(accion[1]) * pp['w_max'] * pp.get('signo_w', 1)
+        # politica.factor_w_recta (opcional, robot real): en recta (carril
+        # válido y |curvatura| < curv_recta) el giro se multiplica por este
+        # factor; en curva queda igual. Quita oscilación en rectas sin
+        # quitar giro en las curvas
+        fr = pp.get('factor_w_recta')
+        c = getattr(self, 'ultimo_carril', None)
+        if fr is not None and c is not None and c.get('valido') \
+                and abs(c.get('curvatura', 0.0)) < pp.get('curv_recta', 0.22):
+            w *= float(fr)
+        # politica.suavizado (0..1, opcional, robot real): filtro de primer
+        # orden sobre (v, w) publicados; quita los tirones que la latencia
+        # de la wifi convierte en oscilaciones. 0 = sin filtro (simulación)
+        a = float(pp.get('suavizado', 0.0))
+        if a > 0.0:
+            if self._vw_suave is None:
+                self._vw_suave = (0.0, 0.0)
+            v = a * self._vw_suave[0] + (1.0 - a) * v
+            w = a * self._vw_suave[1] + (1.0 - a) * w
+            self._vw_suave = (v, w)
         t_orden = time.time()
         self._publicar(*self.ruido.orden(v, w))     # sin bloque ruido: (v, w) tal cual
 

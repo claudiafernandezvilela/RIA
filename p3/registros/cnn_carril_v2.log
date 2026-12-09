@@ -1,0 +1,37 @@
+  real.npz                 500 imágenes (0 con regresión): 425 entrenamiento, 75 validación
+  real_robot.npz           893 imágenes (0 con regresión): 759 entrenamiento, 134 validación
+  sim_dataset_sim.npz     3000 imágenes (2918 con regresión): 2550 entrenamiento, 450 validación
+  sim_dataset_sim2.npz    3000 imágenes (2926 con regresión): 2550 entrenamiento, 450 validación
+  sim_pan.npz              432 imágenes (0 con regresión): 367 entrenamiento, 65 validación
+  sim_sin_pose.npz         404 imágenes (0 con regresión): 343 entrenamiento, 61 validación
+Entrenamiento: 4964 con regresión, 1184 reales y 846 de simulación solo segmentación; validación: 1235
+Cada lote de 64: 32 con regresión (50%), 16 reales (25%), 16 de simulación sin pose (25%)
+[  250] pérdida 1.827 | val seg 0.391 reg 0.374 validez 0.354 | MAE desp 0.279 ang 0.129 | 29 s *
+[  500] pérdida 1.317 | val seg 0.156 reg 0.302 validez 0.277 | MAE desp 0.231 ang 0.127 | 56 s *
+[  750] pérdida 0.789 | val seg 0.098 reg 0.184 validez 0.207 | MAE desp 0.150 ang 0.082 | 81 s *
+[ 1000] pérdida 0.772 | val seg 0.089 reg 0.153 validez 0.195 | MAE desp 0.131 ang 0.076 | 109 s *
+[ 1250] pérdida 0.868 | val seg 0.084 reg 0.147 validez 0.146 | MAE desp 0.124 ang 0.084 | 132 s *
+[ 1500] pérdida 0.463 | val seg 0.083 reg 0.134 validez 0.121 | MAE desp 0.113 ang 0.080 | 160 s *
+[ 1750] pérdida 0.593 | val seg 0.080 reg 0.111 validez 0.103 | MAE desp 0.100 ang 0.066 | 203 s *
+[ 2000] pérdida 0.496 | val seg 0.080 reg 0.114 validez 0.098 | MAE desp 0.109 ang 0.059 | 235 s
+[ 2250] pérdida 0.435 | val seg 0.080 reg 0.092 validez 0.092 | MAE desp 0.090 ang 0.052 | 264 s *
+[ 2500] pérdida 0.281 | val seg 0.077 reg 0.085 validez 0.079 | MAE desp 0.082 ang 0.055 | 288 s *
+[ 2750] pérdida 0.324 | val seg 0.077 reg 0.077 validez 0.078 | MAE desp 0.075 ang 0.054 | 313 s *
+[ 3000] pérdida 0.270 | val seg 0.077 reg 0.067 validez 0.081 | MAE desp 0.067 ang 0.047 | 339 s *
+[ 3250] pérdida 0.166 | val seg 0.077 reg 0.068 validez 0.082 | MAE desp 0.066 ang 0.050 | 363 s
+[ 3500] pérdida 0.242 | val seg 0.077 reg 0.064 validez 0.075 | MAE desp 0.064 ang 0.046 | 386 s *
+[ 3750] pérdida 0.310 | val seg 0.076 reg 0.062 validez 0.072 | MAE desp 0.063 ang 0.044 | 410 s *
+[ 4000] pérdida 0.204 | val seg 0.076 reg 0.063 validez 0.071 | MAE desp 0.063 ang 0.045 | 433 s
+/Users/claudiafernandezvilela/robotica/pc-robobo/macOS/docker-ros/ws/RIA/p3/cnn/cnn_carril.py:303: DeprecationWarning: You are using the legacy TorchScript-based ONNX export. Starting in PyTorch 2.9, the new torch.export-based ONNX exporter has become the default. Learn more about the new export logic: https://docs.pytorch.org/docs/stable/onnx_export.html. For exporting control flow: https://pytorch.org/tutorials/beginner/onnx/export_control_flow_model_to_onnx_tutorial.html
+  torch.onnx.export(exportable, torch.zeros(1, 3, args.alto, args.ancho), ruta_onnx,
+Exportado modelos/cnn_carril_v2.onnx
+cv2.dnn frente a torch: diferencia máx. reg 3.87e-07, seg 2.32e-06
+
+Prueba (capturas/curvas, verdad del simulador). Errores sobre las imágenes que cada método da por válidas; desplazamiento y ángulo normalizados (1 = semiancho / 45°).
+tramo  método  válido  MAE desp   signo ok   MAE ang  corr ang corr curv
+recta  cnn       100%     0.041       100%     0.013      1.00     -0.11
+recta  opencv    100%     0.258        97%     0.020      0.99     -0.19
+curva  cnn       100%     0.116       100%     0.101      0.92      0.88
+curva  opencv     86%     0.400        84%     0.274      0.62      0.56
+Reales (muestra de 24): segmentación precisión 0.55, exhaustividad 0.97, IoU 0.54 (frente a la máscara semiautomática)
+Métricas en modelos/cnn_carril_v2.json

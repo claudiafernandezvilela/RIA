@@ -29,11 +29,24 @@
       "ancho_ref_px": "px: ancho de la caja que corresponde a tamano = 1 (≈ guía a 0,32 m entre centros)",
       "antiguedad_max": "s: sin detecciones aceptadas durante este tiempo, visible = 0",
       "espejo_horizontal": "true si la x de la caja viene en la imagen volteada (como la cámara del simulador)",
-      "metodo": "\"detected_object\" (modelo del móvil / objeto del simulador) o \"cnn\" (red propia, cnn_guia.py, sobre camera/image_raw)",
+      "metodo": "\"detected_object\", \"cnn\" (red propia) o \"yolo\" (YOLO11n, cnn/yolo_guia.py; distancia por el borde inferior de la caja)",
       "cnn_modelo": "ruta del ONNX relativa a p3/",
       "cnn_entrada": "px [ancho, alto] de la entrada de la red",
       "cnn_umbral": "confianza mínima (calor máximo de la red, 0-1) para dar al guía por visible",
-      "cnn_escala_tamano": "adimensional: multiplica el tamaño que da la red (1 en simulación; en el real, el que salga de la calibración con el guía a distancias conocidas)"
+      "cnn_escala_tamano": "adimensional: multiplica el tamaño que da la red (1 en simulación; en el real, el que salga de la calibración con el guía a distancias conocidas)",
+      "cnn_sesgo_x": "x (-1..1) que da la red con el guía centrado delante; se resta (cámara descentrada en el móvil; 0 en simulación)",
+      "tamano_por_suelo": "true: en el real el tamaño sale de la distancia estimada por la fila donde termina el cuerpo blanco del guía (d = suelo_a / (fila - suelo_f0)), pasada al tamaño que daba la CNN en simulación a esa distancia; el ancho de la red casi no cambiaba con la distancia en las fotos reales",
+      "suelo_a": "px·m (ajuste de calibrar_real.py --guia)",
+      "suelo_f0": "px (fila del horizonte del ajuste)",
+      "suelo_margen_m": "m: se resta a la distancia estimada antes de pasarla a tamaño; la política mantiene al guía unos suelo_margen_m más lejos (0 = como en simulación)",
+      "suelo_borde_px": "px: base del guía a menos de esto del borde inferior -> tamaño 1 (guía encima)",
+      "suelo_salto_max_m": "m: lo máximo que puede crecer la distancia estimada al guía de una imagen a la siguiente (evita saltos por confundir la pegatina del móvil con la base)",
+      "suelo_d_freno_m": "m: distancia real (entre centros) por debajo de la cual tamaño 1 (frena), sea cual sea suelo_margen_m",
+      "yolo_suelo_a": "m·px: d = yolo_suelo_a / (borde inferior de la caja YOLO - yolo_suelo_f0); calibrar con calibrar_real.py --guia D",
+      "yolo_suelo_f0": "px",
+      "yolo_umbral": "confianza mínima de YOLO",
+      "suelo_margen_lado_m": "m: margen extra (negativo = la política lo ve más lejos y acelera) cuando el guía está a un lado; crece de 0 en |x| = lado_x_min a todo en |x| = 0,6",
+      "lado_x_min": "|x| del guía a partir del cual se aplica suelo_margen_lado_m"
     },
     "topico": "/robobo/robot_0/smartphone/detected_object",
     "etiqueta": "robobo",
@@ -42,15 +55,29 @@
     "ancho_ref_px": 260,
     "antiguedad_max": 0.6,
     "espejo_horizontal": true,
-    "metodo": "cnn",
+    "metodo": "yolo",
     "cnn_modelo": "modelos/cnn_guia.onnx",
     "cnn_entrada": [
       120,
       160
     ],
     "cnn_umbral": 0.5,
-    "cnn_escala_tamano": 1.0,
-    "_pendiente": "calibrar_real.py --guia D con el guía parado a D = 0,30 / 0,45 / 0,60 m entre centros: propone cnn_escala_tamano (tamaño que daría el simulador a esa distancia / el medido). Comprobar también que x < 0 con el guía a la izquierda (si no, espejo_horizontal de camara está mal) y que cnn_umbral 0,5 no da falsos positivos sin el guía delante."
+    "cnn_escala_tamano": 1.46,
+    "_pendiente": "calibrar_real.py --guia D con el guía parado a D = 0,30 / 0,45 / 0,60 m entre centros: propone cnn_escala_tamano (tamaño que daría el simulador a esa distancia / el medido). Comprobar también que x < 0 con el guía a la izquierda (si no, espejo_horizontal de camara está mal) y que cnn_umbral 0,5 no da falsos positivos sin el guía delante.",
+    "cnn_sesgo_x": 0.07,
+    "tamano_por_suelo": true,
+    "suelo_a": 159.35,
+    "suelo_f0": 69.0,
+    "suelo_margen_m": -0.04,
+    "suelo_borde_px": 6,
+    "suelo_salto_max_m": 0.03,
+    "suelo_d_freno_m": 0.37,
+    "yolo_modelo": "modelos/yolo_guia.onnx",
+    "yolo_umbral": 0.5,
+    "yolo_suelo_a": 173.0,
+    "yolo_suelo_f0": 62.0,
+    "suelo_margen_lado_m": -0.12,
+    "lado_x_min": 0.3
   },
   "carril": {
     "_unidades": {
@@ -95,7 +122,9 @@
       "cnn_modelo": "ruta del modelo ONNX relativa a p3/",
       "cnn_recorte_y": "px [fila inicial, fila final] sobre la imagen escalada a 480x640 que entra a la red",
       "cnn_entrada": "px [ancho, alto] de la entrada de la red",
-      "cnn_escala": "adimensional: multiplica [desplazamiento, angulo, curvatura] de la red (calibración del real; 1 = sin cambio)"
+      "cnn_escala": "adimensional: multiplica [desplazamiento, angulo, curvatura] de la red (calibración del real; 1 = sin cambio)",
+      "cnn_sesgo_desplazamiento": "desplazamiento que da la red con el robot centrado y recto en el carril; se resta antes de cnn_escala (cámara descentrada en el móvil; 0 en simulación)",
+      "cnn_sesgo_angulo": "ángulo que da la red con el robot recto en mitad de una recta; se resta antes de cnn_escala (0 en simulación)"
     },
     "y_horizonte": 200,
     "roi_y_min": 300,
@@ -137,7 +166,7 @@
     "filtro_decaimiento": 0.7,
     "_cambios_c4_s4": "Filtro temporal (FiltroCarril). En la evaluación de c4_s3, en la primera curva el desplazamiento saltaba de -0,76 a +1,0 entre pasos seguidos y la validez de 0,15 a 0,77; con esa observación la política frenaba. Probado fuera de línea con esos dos episodios, correlación del desplazamiento con la distancia real al carril: sin filtro 0,46 y 0,14 en curva, 0,76 y 0,79 en recta; media exponencial alfa 0,3: 0,75 y 0,42 en curva, 0,86 y 0,89 en recta (alfa 0,2 da algo más pero con más retraso; rechazar saltos > 0,6 empeoraba porque a veces el valor que salta es el correcto).",
     "metodo": "cnn",
-    "cnn_modelo": "modelos/cnn_carril.onnx",
+    "cnn_modelo": "modelos/cnn_carril_v2.onnx",
     "cnn_recorte_y": [
       160,
       640
@@ -151,7 +180,9 @@
       1.0,
       1.0
     ],
-    "_pendiente": "calibrar_real.py --carril ETIQUETA: centrado y recto -> desplazamiento y ángulo ~ 0; desplazado a la derecha -> desplazamiento con el mismo signo que en el simulador; si la escala no cuadra, cnn_escala. La visión clásica (umbrales blanco_*/asfalto_*) no se usa con metodo cnn."
+    "_pendiente": "calibrar_real.py --carril ETIQUETA: centrado y recto -> desplazamiento y ángulo ~ 0; desplazado a la derecha -> desplazamiento con el mismo signo que en el simulador; si la escala no cuadra, cnn_escala. La visión clásica (umbrales blanco_*/asfalto_*) no se usa con metodo cnn.",
+    "cnn_sesgo_desplazamiento": 0.0,
+    "cnn_sesgo_angulo": 0.04
   },
   "politica": {
     "_unidades": {
@@ -160,7 +191,13 @@
       "w_max": "rad/s (acción ±1 -> ±w_max)",
       "signo_w": "+1 o -1: multiplica w antes de publicar (por si el robot real gira al revés)",
       "delta_tamano_max": "variación del tamaño del guía entre pasos que corresponde a |obs| = 1",
-      "modelo": "ruta del modelo SAC relativa a p3/"
+      "modelo": "ruta del modelo SAC relativa a p3/",
+      "suavizado": "0..1: filtro de primer orden sobre (v, w) publicados (v = a·v_anterior + (1-a)·v_nueva); solo en el real, 0 = sin filtro",
+      "correccion_w": "adimensional: multiplica la w enviada al robot real (giro ordenado / giro medido con --motores); 1 = sin cambio",
+      "correccion_w_marcha": "adimensional: corrección de w avanzando (v >= v_marcha); entre v = 0 y v_marcha se interpola desde correccion_w (giro sobre sí mismo)",
+      "v_marcha": "m/s",
+      "factor_w_recta": "factor del giro publicado en recta (carril válido y |curvatura| < curv_recta); en curva, 1",
+      "curv_recta": "umbral de |curvatura| del carril por debajo del cual se considera recta"
     },
     "v_min": -0.05,
     "v_sin_marcha_atras": true,
@@ -170,7 +207,12 @@
     "delta_tamano_max": 0.1,
     "modelo": "modelos/p3_sac_c4_cnn3.zip",
     "_cambios": "v_max 0,30 -> 0,20 m/s. En los registros el guía va a 0,05 m/s de media y 0,12 como máximo; el seguidor llegaba a 0,27 m/s y avanzaba a tirones (de 0 a 0,15 m/s entre pasos). Con 0,20 sigue teniendo margen para alcanzarlo y en cada paso de 0,2 s avanza como mucho 4 cm en vez de 6.",
-    "_pendiente": "calibrar_real.py --motores: con w > 0 debe girar a la IZQUIERDA (si no, signo_w = -1); con v = 0,10 m/s durante 3 s debe avanzar ~0,30 m (si no, anotarlo: la política se entrenó con la velocidad del simulador). modelo: no cambiar (c4_cnn3)."
+    "_pendiente": "calibrar_real.py --motores: con w > 0 debe girar a la IZQUIERDA (si no, signo_w = -1); con v = 0,10 m/s durante 3 s debe avanzar ~0,30 m (si no, anotarlo: la política se entrenó con la velocidad del simulador). modelo: no cambiar (c4_cnn3).",
+    "suavizado": 0.0,
+    "_cambios_real": "7/12 en el aula: --motores con w = 0,3 rad/s 2 s giró ~90° en vez de ~34° (2,6 veces más): correccion_w = 0,38. Eso explicaba la oscilación. suavizado 0,5 contra los tirones; v_max vuelve a 0,20 (con 0,14 casi no avanzaba). suelo_margen_m 0,08 -> 0: con el giro corregido ya no hace falta y hacía que la política viera al guía más cerca y no arrancara. Con el guía con su script (17:13): en las curvas se acercaba a 0,28 m y perdía al guía por el lado: suavizado 0,5 -> 0,3 (frena antes) y suelo_margen_m 0 -> 0,05. 17:13 en la curva, con w = 0,38 rad/s pedidos durante 6 s avanzando a ~0,05 m/s giró mucho menos de lo esperado (~130°): avanzando el Robobo gira menos que sobre sí mismo. correccion_w_marcha = 1,0 provisional (medir con el arco de --motores). Arco de --motores (v 0,08, w 0,3, 4 s, correccion 1,0): giró ~80° en vez de 70°: correccion_w_marcha = 0,85 (con 0,38 en marcha giraba la mitad de lo pedido). 9/12: recalibrada la distancia (suelo_a, suelo_f0); suelo_margen_m 0,05 -> 0. 9/12 tarde: suelo_margen_m 0 -> -0,08 (que vaya ~8 cm más cerca, el guía se escapaba por el borde en las curvas); suavizado 0,3 -> 0. 9/12: chocó con el guía parado: pegado, la base sale de la imagen, la distancia mínima medible es 0,28 m y con margen -0,08 parecía 0,36 (tamaño 0,77, no frena). Ahora tamaño 1 si la base toca el borde inferior y margen -0,04. 9/12: sin choques (336 pasos), pero se come las curvas a la izquierda (desplazamiento +0,8/+0,9 hacia dentro): correccion_w_marcha 0,85 -> 0,75. 9/12: con 0,75 se abre hacia la pared y tocó al guía al arrancar: correccion_w_marcha 0,8, suelo_margen_m 0. 9/12: con 0,8 412 pasos sin choque, oscila algo en recta (desplazamiento +-0,4): suavizado 0 -> 0,15. 9/12: vuelta a correccion_w_marcha 0,85 (en la pista va mejor que 0,8). 9/12: c4_cnn3 va peor, se queda c4_ruido. suelo_margen_m 0 -> -0,06 para ir más cerca del guía (en las curvas se le escapaba por el borde). 9/12: suelo_margen_m 0 -> -0,06 (más cerca para que el guía no se salga de la imagen en las curvas; el tope de tamaño 1 con la base en el borde evita el choque). 9/12: chocó con margen -0,06: pegado, la base se confundió con la pegatina del móvil del guía (d 0,28 -> 0,56 de golpe) y aceleró. Límite suelo_salto_max_m 0,05 por imagen. 9/12: más cerca (margen -0,06) mejora curvas pero empeora rectas (choca con guía y pared): factor_w_recta 0,7 con curv_recta 0,22. 9/12: con factor_w_recta 0,7 va muy a la izquierda (desplazamiento +0,7/+0,9): 0,85. 9/12: con factor 0,85 va pegado a la derecha; en recta el ángulo corregido sigue en +0,1/+0,2 y la política gira a la derecha con ángulo positivo (probar_politica): cnn_sesgo_angulo 0,15 -> 0,25. 9/12 final: vuelta a la configuración de la mejor vuelta (img_161507: 0,85, suavizado 0, margen -0,04, sesgo ángulo 0,15), manteniendo los arreglos de seguridad (tamaño 1 con la base en el borde, límite de salto 0,03 m, freno 0,37 m). Cada vuelta varía mucho con el guía: los cambios pequeños no se distinguen con una sola vuelta. 9/12: CNN del carril v2 (reentrenada con ~900 imágenes de la cámara del robot, solo segmentación): con el robot centrado da desp -0,01 / áng +0,04 (v1: -0,17 / +0,34); sesgos 0 / 0,04. Para volver a la v1: cnn_modelo modelos/cnn_carril_v1.onnx, sesgos -0,10 / 0,15. 9/12: guía con YOLO (metodo yolo): misma detección que la CNN propia y distancia por el borde inferior de la caja, mucho más estable de cerca (saltos >10 cm: 0,6 % frente a 4,4 %). yolo_suelo_a/_f0 provisionales (ajustados contra la distancia por suelo de hoy): repetir --guia 0.30/0.45/0.60. Para volver: metodo \"cnn\". 9/12: en curva el seguidor se queda atrás y el guía se escapa por el borde: suelo_margen_lado_m -0,12 (desde |x| 0,3, completo en 0,6); en recta, igual. El freno a 0,37 m reales sigue mandando",
+    "correccion_w": 0.38,
+    "correccion_w_marcha": 0.85,
+    "v_marcha": 0.05
   },
   "seguridad": {
     "_unidades": {
@@ -183,14 +225,20 @@
     "tiempo_max_sin_carril": 2.0
   },
   "_calibracion": {
-    "fecha": "",
-    "imagen_llega_px": "",
-    "espejo_comprobado": "",
-    "frecuencia_hz": "",
-    "guia_tamano_medido": "",
-    "cnn_escala_tamano": "",
-    "carril_centrado": "",
-    "giro_w_positivo": "",
-    "avance_0_10ms_3s_m": ""
+    "fecha": "2026-12-07",
+    "imagen_llega_px": "480x640 bgr8, ~7,3 Hz",
+    "espejo_comprobado": "true correcto (iPhone del guía con la cámara arriba a la izquierda vista por detrás); pendiente confirmar x<0 con el guía a la izquierda",
+    "frecuencia_hz": "7.3",
+    "guia_tamano_medido": "ancho de la red: 0.514 / 0.444 / 0.442 a 0.30 / 0.45 / 0.60 m (no sigue la distancia); fila de la base: 417 / 338 / 295 px",
+    "cnn_escala_tamano": "1.46 (solo de respaldo, si no se encuentra la base del guía)",
+    "carril_centrado": "validez 0.93, desplazamiento +0.03, ángulo +0.12 (recta antes de curva): sesgo despreciable, cnn_sesgo_desplazamiento = 0",
+    "giro_w_positivo": "izquierda (signo_w = 1); 0,3 rad/s 2 s -> ~90° (esperado ~34°): correccion_w = 0,38",
+    "avance_0_10ms_3s_m": "~0.30",
+    "cnn_sesgo_x": "~0 (x +0.03 con el guía centrado, 9/12)",
+    "cnn_sesgo_desplazamiento": "-0,10 (9/12, robot centrado a ojo: desplazamiento -0,12)",
+    "tamano_por_suelo": "9/12, distancia medida entre centros: filas 595 / 430 / 332 a 0,30 / 0,45 / 0,60 m -> suelo_a 159.35, suelo_f0 69.0 (estimada 0.303 / 0.441 / 0.606). La del 7/12 (73.55, 173.0) daba distancias ~0,13 m cortas: el seguidor se quedaba más lejos de lo previsto",
+    "cnn_sesgo_angulo": "0,15 (9/12, recta junto a la pared, robot recto: ángulo bruto +0,12 con una curva a la izquierda al fondo, donde en simulación sale ~-0,05)",
+    "arco_v008_w03_4s": "~80° con correccion 1,0 (esperado 70°): correccion_w_marcha 0,85",
+    "yolo_suelo": "9/12 tarde, entre centros: borde inferior YOLO 636 / 450 / 349 px a 0,30 / 0,45 / 0,60 m -> a 173,0, f0 62,0 (estimada 0,301 / 0,446 / 0,603); x con el guía centrado +0,07 a las tres distancias -> cnn_sesgo_x 0,07"
   }
 }

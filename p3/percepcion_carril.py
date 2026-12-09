@@ -305,11 +305,18 @@ def detectar_carril_cnn(img_bgr, p):
     """Mismo diccionario que detectar_carril, calculado por la red.
     cnn_escala (opcional, perfil) multiplica desplazamiento, ángulo y
     curvatura: sirve para corregir en el perfil real un sesgo de escala medido
-    en la calibración sin tocar la red."""
+    en la calibración sin tocar la red.
+    cnn_sesgo_desplazamiento (opcional, perfil) se resta al desplazamiento
+    antes de la escala: corrige una cámara descentrada en el móvil (con el
+    robot centrado en el carril, la red da ese valor en vez de 0)."""
     red = _red_cnn(p['cnn_modelo'])
     red.setInput(entrada_cnn(img_bgr, p))
     reg, seg = red.forward(['reg', 'seg'])
     desp, ang, curv, validez = (float(v) for v in np.asarray(reg).reshape(-1)[:4])
+    desp -= p.get('cnn_sesgo_desplazamiento', 0.0)
+    # cnn_sesgo_angulo (opcional, perfil): ángulo que da la red con el robot
+    # recto en una recta (en el real salía sesgado: cámara girada en el soporte)
+    ang -= p.get('cnn_sesgo_angulo', 0.0)
     ed, ea, ec = p.get('cnn_escala', [1.0, 1.0, 1.0])
     return {'valido': 1.0 if validez >= p['validez_min'] else 0.0,
             'validez': validez,

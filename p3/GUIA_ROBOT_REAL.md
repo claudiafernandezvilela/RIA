@@ -68,6 +68,21 @@ que salga distinta de 1: en las fotos reales, el ancho que da la red es
 0,59 veces el de la caja etiquetada, y la escala del simulador no tiene por
 qué coincidir con la real.
 
+Con la cámara descentrada, el guía centrado no da x = 0. El script propone
+`guia.cnn_sesgo_x`: usa el de 0,45 m (la distancia a la que va la
+política) y ponlo en `perfil_real.json`. Es un efecto pequeño comparado con
+el del carril.
+
+**Tamaño por el suelo (medido el 7/12):** en el real, el ancho que da la red
+casi no cambia con la distancia (0,51 / 0,44 / 0,44 a 0,30 / 0,45 / 0,60 m),
+así que ninguna escala lo arregla. Con `guia.tamano_por_suelo` el tamaño sale
+de la fila donde termina el cuerpo blanco del guía (suelo plano y tilt fijo):
+d = `suelo_a` / (fila − `suelo_f0`), y se pasa al tamaño que veía la política
+en simulación a esa distancia. `--guia D` imprime la fila y el ajuste
+(`capturas/real_calib/guia_suelo.csv`) y la distancia estimada con el
+perfil actual; `--ver` muestra `d≈`. Si se cambia el tilt o el móvil de
+soporte, hay que repetirlo.
+
 Sin el guía delante, `--ver` debe dar `vis=0`. Si salen falsos positivos,
 subir `guia.cnn_umbral` (0,5 → 0,6/0,7).
 
@@ -82,6 +97,12 @@ python3 real/calibrar_real.py --carril der5cm
 python3 real/calibrar_real.py --carril izq5cm
 ```
 - Centrado: desplazamiento y ángulo cerca de 0, validez > 0,5.
+- **Cámara descentrada en el móvil**: en el simulador la cámara va en el
+  centro del robot. Si en el móvil está a un lado, con el robot centrado el
+  desplazamiento no da 0, y la política centraría la cámara en vez del robot.
+  Con `--carril centrado` el script propone `carril.cnn_sesgo_desplazamiento`.
+  Ponlo en `perfil_real.json` y repite `--carril centrado`: tiene que dar ~0.
+  El ángulo no cambia por esto.
 - A la derecha y a la izquierda, signos opuestos. Si la magnitud es muy
   distinta de la del simulador, ajustar `carril.cnn_escala`.
 
@@ -120,4 +141,5 @@ comando cambiando la etiqueta (resultados en `eval/c4_cnn3_real/`).
 | Pierde al guía o detecta cosas que no son el guía | `guia.cnn_umbral`; revisar las imágenes de `--ver` |
 | Carril con validez baja | Luz del aula; tilt; `carril.validez_min` |
 | Va a tirones o muy rápido | `politica.v_max` 0,20 → 0,15 (cambia algo la dinámica respecto al entrenamiento) |
+| Va siempre pegado a una línea del carril | `carril.cnn_sesgo_desplazamiento` (cámara descentrada, paso 5) |
 | Se para solo | Parada operativa: 2 s sin carril y sin guía (`seguridad.tiempo_max_sin_carril`) |
