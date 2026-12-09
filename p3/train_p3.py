@@ -14,6 +14,8 @@ Uso (desde p3/, dentro del contenedor):
     python3 train_p3.py --entrenar --continuar --pasos 10000 --etiqueta c4_s1
     python3 train_p3.py --entrenar --continuar --desde c4_cnn3 --etiqueta c4_ruido \
         --perfil perfiles/perfil_sim_ruido.json --pasos 15000
+    python3 train_p3.py --entrenar --continuar --desde c4_ruido --sin-buffer --etiqueta c4_curva_a \
+        --perfil perfiles/perfil_sim_curva_a.json --pasos 25000
     python3 train_p3.py --evaluar --etiqueta c4_cnn3 --perfil perfiles/perfil_eval_tam080.json \
         --sufijo tam080 --episodios 3
     python3 train_p3.py --evaluar --etiqueta c4_s1 --episodios 3 --config c4
@@ -100,7 +102,7 @@ def modo_entrenar(args):
             # --desde: se parte de otro modelo y se guarda con la etiqueta nueva
             origen = ruta_modelo(args.desde) if args.desde else ruta
             modelo = SAC.load(origen, env=env)
-            if os.path.exists(origen + '_buffer.pkl'):
+            if os.path.exists(origen + '_buffer.pkl') and not args.sin_buffer:
                 modelo.load_replay_buffer(origen + '_buffer.pkl')
             else:
                 # Sin buffer (p. ej. al afinar con otra recompensa): se recogen
@@ -386,6 +388,9 @@ def main():
     ap.add_argument('--continuar', action='store_true')
     ap.add_argument('--desde', default=None,
                     help='con --continuar: etiqueta del modelo de partida (se guarda con --etiqueta)')
+    ap.add_argument('--sin-buffer', action='store_true',
+                    help='con --continuar: no cargar el replay buffer del origen (al cambiar la '
+                         'recompensa, sus recompensas guardadas ya no valen)')
     ap.add_argument('--sufijo', default=None,
                     help='al evaluar: resultados en eval/<etiqueta>_<sufijo>/ (otro perfil, '
                          'p. ej. con ruido, sin mezclar con la evaluación normal)')
