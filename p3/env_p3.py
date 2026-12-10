@@ -205,10 +205,24 @@ class RoboboSeguirP3Env(gym.Env):
         # giro sobre sí mismo (v ~ 0) sale amplificado, pero avanzando las
         # diferencias pequeñas entre ruedas casi no hacen girar. Se interpola
         # entre correccion_w (v = 0) y correccion_w_marcha (v >= v_marcha).
+        # politica.t_freno_s (opcional, robot real, 10/12): tope de v según la
+        # distancia REAL al guía, para que con el retraso de la wifi pueda
+        # pararse antes de guia.suelo_d_freno_m: v <= (d - d_freno) / t_freno.
+        # Al arrancar a 0,18 m/s contra el guía, el freno de 0,37 m llegaba
+        # tarde y chocaba. Lejos del guía no limita (a 0,56 m: 0,24 m/s).
+        tf = self.pp.get('t_freno_s')
+        d = getattr(getattr(self, 'guia', None), 'ultima_dist', None)
+        if tf and d is not None and v > 0:
+            d_freno = self.guia.p.get('suelo_d_freno_m', 0.37)
+            v = min(v, max(0.0, (d - d_freno) / tf))
         c0 = self.pp.get('correccion_w', 1.0)
         c1 = self.pp.get('correccion_w_marcha', c0)
         f = min(1.0, max(0.0, abs(v) / self.pp.get('v_marcha', 0.05)))
         w = w * (c0 + (c1 - c0) * f)
+        # politica.correccion_v (opcional, robot real, 10/12): el Robobo real
+        # avanza más que lo ordenado (con la batería cargada, v = 0,10 m/s
+        # 3 s avanzó 48 cm en vez de 30): se multiplica la v enviada
+        v = v * self.pp.get('correccion_v', 1.0)
         m = Twist()
         m.linear.x, m.angular.z = float(v), float(w)
         self.pub_vel.publish(m)

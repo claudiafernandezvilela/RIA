@@ -318,6 +318,31 @@ def detectar_carril_cnn(img_bgr, p):
     # recto en una recta (en el real salía sesgado: cámara girada en el soporte)
     ang -= p.get('cnn_sesgo_angulo', 0.0)
     ed, ea, ec = p.get('cnn_escala', [1.0, 1.0, 1.0])
+    # cnn_angulo_max_curva (opcional, real, 10/12): en las curvas a la
+    # izquierda el real daba ángulo +0,2/+0,33 (robot girado hacia dentro) y en
+    # simulación nunca pasaba de +0,3 (media -0,1/-0,25). Con ángulo positivo la
+    # política gira a la derecha y pierde al guía, que se va por la izquierda.
+    # En curva (|curvatura| > cnn_curva_umbral) el ángulo no puede pasar de
+    # este valor hacia el lado de dentro de la curva. Sin la clave, nada.
+    # cnn_curva_sesgo (opcional, real, 10/12): [k_desp, k_ang]. Con el robot
+    # centrado y tangente en una curva a la izquierda la red daba desplazamiento
+    # +0,08/+0,26/+0,40 y ángulo +0,04/+0,41/+0,37 (solo ve la línea exterior).
+    # Se resta k·(|curvatura| - 0,1) con el signo de la curva (curva a la
+    # derecha: al revés). Sin la clave, nada.
+    kc = p.get('cnn_curva_sesgo')
+    if kc and validez >= p['validez_min']:
+        c = curv * ec
+        f = max(0.0, abs(c) - p.get('cnn_curva_sesgo_desde', 0.1))
+        sg = -1.0 if c < 0 else 1.0     # curva a la izquierda: curvatura < 0
+        desp += sg * kc[0] * f / max(1e-6, ed)
+        ang += sg * kc[1] * f / max(1e-6, ea)
+    amax = p.get('cnn_angulo_max_curva')
+    if amax is not None and validez >= p['validez_min']:
+        c = curv * ec
+        if c < -p.get('cnn_curva_umbral', 0.2):
+            ang = min(ang, amax / max(1e-6, ea))
+        elif c > p.get('cnn_curva_umbral', 0.2):
+            ang = max(ang, -amax / max(1e-6, ea))
     return {'valido': 1.0 if validez >= p['validez_min'] else 0.0,
             'validez': validez,
             'desplazamiento': float(np.clip(desp * ed, -1, 1)),

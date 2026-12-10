@@ -191,6 +191,8 @@ class PercepcionGuia:
         self.ultimo_cnn = None      # para registro (metodo cnn)
         self.ultima_fila = None     # para registro (tamano_por_suelo)
         self.ultima_dist = None
+        self.vel_alejarse = 0.0     # m/s a la que se aleja el guía (filtrada)
+        self.t_dist = None
         self.metodo = p.get('metodo', 'detected_object')
         self.usa_imagen = self.metodo in ('cnn', 'yolo')
 
@@ -205,8 +207,36 @@ class PercepcionGuia:
         if extra:
             x0 = p.get('lado_x_min', 0.3)
             f = min(1.0, max(0.0, (abs(self.x) - x0) / max(1e-3, 0.6 - x0)))
+            # lado_d_min (10/12): solo con el guía lejos. Cerca y a un lado
+            # (seguidor por dentro de la curva) el margen le hacía ver al guía
+            # lejos (0,38 m -> 0,54) y lo adelantaba. Crece de 0 en
+            # lado_d_min a todo en lado_d_min + 0,10 m (distancia real)
+            dmin = p.get('lado_d_min')
+            if dmin is not None:
+                d = self.ultima_dist if self.ultima_dist is not None else 0.0
+                f *= min(1.0, max(0.0, (d - dmin) / 0.10))
             m += extra * f
         return m
+
+    def anticipo(self, d_prev):
+        """anticipo_s (10/12, opcional): cuando el guía arranca, la política
+        esperaba ~1 s (hasta tenerlo a ~0,5 m) antes de acelerar y se quedaba
+        atrás. Se suma a la distancia que ve la política la velocidad a la que
+        se aleja el guía (filtrada) por anticipo_s segundos, solo si se aleja,
+        con un tope de anticipo_max_m. Sin la clave, 0."""
+        p = self.p
+        ts = p.get('anticipo_s')
+        ahora = time.time()
+        if not ts or d_prev is None or self.t_dist is None:
+            self.vel_alejarse = 0.0
+            self.t_dist = ahora
+            return 0.0
+        dt = max(1e-3, ahora - self.t_dist)
+        self.t_dist = ahora
+        vel = (self.ultima_dist - d_prev) / dt
+        a = p.get('anticipo_filtro', 0.5)
+        self.vel_alejarse = a * vel + (1 - a) * self.vel_alejarse
+        return min(p.get('anticipo_max_m', 0.15), ts * max(0.0, self.vel_alejarse))
 
     def suelo_af0(self):
         """(suelo_a, suelo_f0) del método: con yolo, yolo_suelo_a/_f0
@@ -233,7 +263,26 @@ class PercepcionGuia:
             return False
         # cnn_sesgo_x (perfil, opcional): x que da la red con el guía centrado
         # delante (cámara descentrada en el móvil); se resta
-        self.x = max(-1.0, min(1.0, 2.0 * res['cx'] - 1.0 - p.get('cnn_sesgo_x', 0.0)))
+        cx = res['cx']
+        # yolo_ancho_d (10/12, opcional): con el guía cortado por el borde
+        # lateral de la imagen (56 % de las detecciones en curva), el centro
+        # de la caja es el de la parte visible y la x se queda corta (~0,12):
+        # la política lo cree más centrado y gira de menos. Con la distancia
+        # por el borde inferior se sabe el ancho que debería tener
+        # (ancho·d ≈ yolo_ancho_d) y se recoloca el centro desde el lado visible
+        k = p.get('yolo_ancho_d')
+        if k and self.metodo == 'yolo' and res.get('y1') is not None:
+            h = img_bgr.shape[0]
+            sa, sf0 = self.suelo_af0()
+            if res['y1'] < h - p.get('suelo_borde_px', 6) and res['y1'] > sf0 + 1:
+                w_exp = min(1.0, k / (sa / (res['y1'] - sf0)))
+                x0, x1 = cx - res['w'] / 2, cx + res['w'] / 2
+                if w_exp > res['w']:
+                    if x0 <= 0.01 < x1 < 0.99:
+                        cx = x1 - w_exp / 2
+                    elif x1 >= 0.99 and x0 > 0.01:
+                        cx = x0 + w_exp / 2
+        self.x = max(-1.0, min(1.0, 2.0 * cx - 1.0 - p.get('cnn_sesgo_x', 0.0)))
         # cnn_escala_tamano (perfil, opcional): corrige en el real un sesgo de
         # escala del tamaño medido en la calibración, sin tocar la red
         self.tamano = max(0.0, min(1.0, res['w'] * self.ancho / p['ancho_ref_px']
@@ -263,7 +312,7 @@ class PercepcionGuia:
                     self.ultima_dist = min(self.ultima_dist, d_prev + salto)
                 # suelo_margen_m: la política "ve" al guía esa distancia más
                 # cerca de lo que está, para que se pare y siga más lejos
-                d_pol = self.ultima_dist - self.margen()
+                d_pol = self.ultima_dist - self.margen() + self.anticipo(d_prev)
                 self.tamano = max(0.0, min(1.0, tamano_sim(d_pol)))
             # Si el cuerpo del guía llega al borde inferior de la imagen, su
             # base real queda fuera y la distancia medida (~0,28 m) es solo
@@ -320,6 +369,8 @@ class PercepcionGuia:
     def reiniciar(self):
         self.t_ultima = None
         self.ultima_dist = None
+        self.vel_alejarse = 0.0
+        self.t_dist = None
         self.x = 0.0
         self.tamano = 0.0
         self.confianza = 0.0
