@@ -16,7 +16,7 @@ Salida (redescripción análoga al blob de las P1 y P2):
               a [-1, 1] (> 0 = a la derecha del robot)
     tamano    tamaño aparente (ancho de la caja / ancho_ref_px), recortado a
               [0, 1]; crece al acercarse. Se usa el ancho y no la altura:
-              en la calibración (evaluar_guia.py, ya retirado; datos/evaluacion_guia.csv) el ancho a una distancia
+              en la calibración (evaluar_guia.py, ya retirado) el ancho a una distancia
               dada es el mismo en todas las rectas, mientras que la altura
               que da el simulador depende del rumbo del guía (2-21 px a
               cualquier distancia con el guía a 270°).

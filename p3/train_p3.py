@@ -10,17 +10,14 @@ registros. Puente con los módulos camera, object_recognition y sim.
 Uso (desde p3/, dentro del contenedor):
     python3 train_p3.py --comprobar
     python3 train_p3.py --aleatorio --episodios 3 --config c4
-    python3 train_p3.py --entrenar --pasos 30000 --semilla 1 --etiqueta c4_s1
-    python3 train_p3.py --entrenar --continuar --pasos 10000 --etiqueta c4_s1
+    (política final c4_ruido = c4_cnn3 entrenado desde cero con perfil_sim.json
+     y afinado con ruido:)
+    python3 train_p3.py --entrenar --pasos 40000 --semilla 1 --etiqueta c4_cnn3 \
+        --perfil perfiles/perfil_sim.json
     python3 train_p3.py --entrenar --continuar --desde c4_cnn3 --etiqueta c4_ruido \
-        --perfil perfiles/perfil_sim_ruido.json --pasos 15000
-    python3 train_p3.py --entrenar --continuar --desde c4_ruido --sin-buffer --etiqueta c4_curva_a \
-        --perfil perfiles/perfil_sim_curva_a.json --pasos 25000
-    python3 train_p3.py --evaluar --etiqueta c4_cnn3 --perfil perfiles/perfil_eval_tam080.json \
-        --sufijo tam080 --episodios 3
-    python3 train_p3.py --evaluar --etiqueta c4_s1 --episodios 3 --config c4
-    python3 train_p3.py --evaluar --etiqueta c4_s1 --paso 24000 --episodios 3
-    python3 train_p3.py --evaluar --etiqueta c4_cnn3 --perfil perfiles/perfil_real.json
+        --perfil modelos/p3_sac_c4_ruido.json --pasos 15000
+    python3 train_p3.py --evaluar --etiqueta c4_ruido --perfil perfiles/perfil_sim.json --episodios 5
+    python3 train_p3.py --evaluar --etiqueta c4_ruido --perfil perfiles/perfil_real.json
         (robot real: resultados en eval/<etiqueta>_real/, Intro antes de cada episodio)
 
 Salidas:
@@ -378,7 +375,7 @@ def main():
     ap.add_argument('--perfil', default=None,
                     help='perfil JSON (por defecto perfiles/perfil_sim.json; al evaluar, '
                          'el guardado con el modelo)')
-    ap.add_argument('--etiqueta', default='c4_s1')
+    ap.add_argument('--etiqueta', default='c4_ruido')
     ap.add_argument('--config', default='c4', choices=['c1', 'c2', 'c3', 'c4'],
                     help='configuración del guía puesta en el simulador (solo se anota)')
     ap.add_argument('--pasos', type=int, default=30_000)

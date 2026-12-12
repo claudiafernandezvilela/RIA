@@ -43,3 +43,6 @@ p3/modelos/chk_*/
 
 # Imágenes de las evaluaciones en el robot real (anotadas y crudas/): pesan cientos de MB, se quedan en local
 p3/eval/*/img_*/
+
+# Material de la P3 que no va en la entrega (otras políticas, datasets, imágenes)
+p3_archivo/

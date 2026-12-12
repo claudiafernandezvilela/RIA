@@ -10,8 +10,7 @@ fila de CSV con la verdad. Información privilegiada: solo para evaluar.
 
 En el contenedor, con RoboboSim abierto y el puente lanzado:
     python3 captura_sim/capturar_curvas.py
-Después, en el Mac (no necesita ROS):
-    python3 analisis/analizar_carril_curvas.py
+Son las imágenes de prueba de la CNN del carril (cnn/cnn_carril.py).
 """
 
 import argparse

@@ -1,0 +1,5 @@
+medida,unidad,objetivo,antes,despues,nota
+giro,grados,34.4,45,30,"w 0,3 rad/s durante 2 s; después: algo más de 30 grados (a ojo)"
+avance,cm,30,48,30,"v 0,10 m/s durante 3 s"
+separacion_1,m,0.41,0.32,0.38,"parada detrás del guía parado, entre centros; objetivo 0,45 m menos el margen de 0,04 m"
+separacion_2,m,0.41,0.27,,"segunda repetición, solo antes"

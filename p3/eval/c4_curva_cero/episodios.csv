@@ -1,4 +1,0 @@
-modelo,config,episodio,pasos,duracion_s,desenlace,sin_intervencion,recompensa,pasos_fuera_carril_pct,salidas_carril,contactos,paradas_guia,paradas_superadas,carril_valido_pct,guia_visible_pct,sep_media_m
-p3_sac_c4_curva_cero,c4,1,500,118.7,completo,1,720.22,0.0,0,0,4,4,95.6,94.2,0.438
-p3_sac_c4_curva_cero,c4,2,500,120.3,completo,1,660.45,0.0,0,0,5,5,96.2,94.8,0.522
-p3_sac_c4_curva_cero,c4,3,500,119.1,completo,1,744.82,0.0,0,0,5,5,95.4,95.2,0.462

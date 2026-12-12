@@ -1,6 +1,0 @@
-modelo,config,episodio,pasos,duracion_s,desenlace,sin_intervencion,recompensa,pasos_fuera_carril_pct,salidas_carril,contactos,paradas_guia,paradas_superadas,carril_valido_pct,guia_visible_pct,sep_media_m
-p3_sac_c4_cnn3,c4,1,500,114.5,completo,1,680.14,0.0,0,0,4,4,100.0,100.0,0.451
-p3_sac_c4_cnn3,c4,2,500,114.1,completo,1,680.65,0.0,0,0,4,4,100.0,100.0,0.459
-p3_sac_c4_cnn3,c4,3,500,114.5,completo,1,676.13,0.0,0,0,4,4,100.0,100.0,0.444
-p3_sac_c4_cnn3,c4,1,500,114.4,completo,1,677.55,0.0,0,0,3,3,100.0,100.0,0.460
-p3_sac_c4_cnn3,c4,2,500,114.3,completo,1,672.18,0.0,0,0,5,5,100.0,99.6,0.455

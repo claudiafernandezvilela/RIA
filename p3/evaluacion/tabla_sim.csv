@@ -1,6 +1,0 @@
-modelo,episodios,completos,contacto,guia_perdido,fuera_de_carril,atasco,fuera_carril_pct,salidas_carril,paradas,guia_visible_pct,sep_mediana_m,sep_p10_m,sep_p90_m,sep_min_m,sep_menor_035_pct,sep_mayor_065_pct,episodios_por_paso
-"c4_s1 (carril clásico, guía detected_object)",5,2,3,0,0,0,8.720,7,18/18,100.000,0.454,0.381,0.625,0.181,5.263,8.074,5
-"c4_cnn (CNN carril, guía detected_object)",5,3,1,1,0,0,0.080,1,20/20,98.480,0.507,0.360,0.628,0.196,8.706,7.278,5
-c4_cnn + CNN guía v1 (sin reentrenar),5,3,0,2,0,0,0.000,0,29/29,98.180,0.480,0.322,0.584,0.203,15.147,2.164,5
-"c4_cnn2_cero (CNN guía v1, k_buscar)",5,4,1,0,0,0,0.160,3,21/22,98.460,0.465,0.317,0.605,0.170,14.722,5.790,5
-"c4_cnn3 (CNN guía v2, k_buscar)",5,5,0,0,0,0,0.000,0,20/20,99.920,0.458,0.387,0.510,0.315,2.867,0.400,3

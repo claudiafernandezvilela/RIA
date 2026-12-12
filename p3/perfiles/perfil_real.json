@@ -1,5 +1,5 @@
 {
-  "_comentario": "Perfil del robot real para la política c4_cnn3 (carril y guía con las CNN propias). Copia de perfil_sim.json SIN el bloque entrenamiento: en el real no hay información privilegiada (ni recompensa ni fin de episodio por separación/carril; solo la parada operativa por sensores). Las claves '_pendiente' de cada bloque se comprueban en el aula con calibrar_real.py y se corrigen aquí; los valores medidos se anotan en '_calibracion'.",
+  "_comentario": "Perfil del robot real para la política final c4_ruido (carril con la CNN propia v2 y guía con el YOLO propio). Parte de perfil_sim.json, con la calibración del robot real y SIN el bloque entrenamiento: en el real no hay información privilegiada (ni recompensa ni fin de episodio por separación/carril; solo la parada operativa por sensores). Los valores medidos en el aula con calibrar_real.py están en '_calibracion'.",
   "camara": {
     "_unidades": {
       "tilt": "grados (90 = horizontal; el simulador recorta a 105)",
@@ -17,8 +17,7 @@
     "ancho": 480,
     "alto": 640,
     "frecuencia": 10.0,
-    "antiguedad_max": 0.5,
-    "_pendiente": "calibrar_real.py --ver: (1) tamaño y codificación de la imagen que llega (si no es 480x640 preparar_imagen la recorta y escala; si llega apaisada hay que girarla); (2) espejo_horizontal: con un objeto a la IZQUIERDA del robot, la imagen guardada debe mostrarlo a la izquierda; si sale a la derecha, cambiar a lo contrario; (3) frecuencia: ros2 topic hz .../camera/image_raw (>= 5 Hz para periodo_control 0,2 s); (4) tilt: la vista debe parecerse a la del simulador (carril abajo, guía a media altura)."
+    "antiguedad_max": 0.5
   },
   "guia": {
     "_unidades": {
@@ -67,7 +66,6 @@
     ],
     "cnn_umbral": 0.5,
     "cnn_escala_tamano": 1.46,
-    "_pendiente": "calibrar_real.py --guia D con el guía parado a D = 0,30 / 0,45 / 0,60 m entre centros: propone cnn_escala_tamano (tamaño que daría el simulador a esa distancia / el medido). Comprobar también que x < 0 con el guía a la izquierda (si no, espejo_horizontal de camara está mal) y que cnn_umbral 0,5 no da falsos positivos sin el guía delante.",
     "cnn_sesgo_x": 0.07,
     "tamano_por_suelo": true,
     "suelo_a": 159.35,
@@ -170,12 +168,10 @@
     "salida_suelo": true,
     "z_ref_suelo": 0.6,
     "curvatura_suelo_max": 1.0,
-    "_cambios_c4_s3": "Detector de carril para curvas (capturas/curvas, figuras/carril_curvas.png): modo borde y salidas sobre el suelo. Con 240 imágenes con verdad: carril válido en curva 47 -> 86 %, en recta 82 -> 100 %; correlación del desplazamiento con el lateral real 0,24 -> 0,49 (curva) y 0,12 -> 0,82 (recta).",
     "filtro_alfa": 0.3,
     "filtro_salto_max": 2.0,
     "filtro_mantener_pasos": 3,
     "filtro_decaimiento": 0.7,
-    "_cambios_c4_s4": "Filtro temporal (FiltroCarril). En la evaluación de c4_s3, en la primera curva el desplazamiento saltaba de -0,76 a +1,0 entre pasos seguidos y la validez de 0,15 a 0,77; con esa observación la política frenaba. Probado fuera de línea con esos dos episodios, correlación del desplazamiento con la distancia real al carril: sin filtro 0,46 y 0,14 en curva, 0,76 y 0,79 en recta; media exponencial alfa 0,3: 0,75 y 0,42 en curva, 0,86 y 0,89 en recta (alfa 0,2 da algo más pero con más retraso; rechazar saltos > 0,6 empeoraba porque a veces el valor que salta es el correcto).",
     "metodo": "cnn",
     "cnn_modelo": "modelos/cnn_carril_v2.onnx",
     "cnn_recorte_y": [
@@ -191,7 +187,6 @@
       1.0,
       1.0
     ],
-    "_pendiente": "calibrar_real.py --carril ETIQUETA: centrado y recto -> desplazamiento y ángulo ~ 0; desplazado a la derecha -> desplazamiento con el mismo signo que en el simulador; si la escala no cuadra, cnn_escala. La visión clásica (umbrales blanco_*/asfalto_*) no se usa con metodo cnn.",
     "cnn_sesgo_desplazamiento": -0.19,
     "cnn_sesgo_angulo": 0.06,
     "cnn_curva_umbral": 0.2,
@@ -219,11 +214,8 @@
     "w_max": 0.4,
     "signo_w": 1,
     "delta_tamano_max": 0.1,
-    "modelo": "modelos/p3_sac_c4_cnn3.zip",
-    "_cambios": "v_max 0,30 -> 0,20 m/s. En los registros el guía va a 0,05 m/s de media y 0,12 como máximo; el seguidor llegaba a 0,27 m/s y avanzaba a tirones (de 0 a 0,15 m/s entre pasos). Con 0,20 sigue teniendo margen para alcanzarlo y en cada paso de 0,2 s avanza como mucho 4 cm en vez de 6.",
-    "_pendiente": "calibrar_real.py --motores: con w > 0 debe girar a la IZQUIERDA (si no, signo_w = -1); con v = 0,10 m/s durante 3 s debe avanzar ~0,30 m (si no, anotarlo: la política se entrenó con la velocidad del simulador). modelo: no cambiar (c4_cnn3).",
+    "modelo": "modelos/p3_sac_c4_ruido.zip",
     "suavizado": 0.0,
-    "_cambios_real": "7/12 en el aula: --motores con w = 0,3 rad/s 2 s giró ~90° en vez de ~34° (2,6 veces más): correccion_w = 0,38. Eso explicaba la oscilación. suavizado 0,5 contra los tirones; v_max vuelve a 0,20 (con 0,14 casi no avanzaba). suelo_margen_m 0,08 -> 0: con el giro corregido ya no hace falta y hacía que la política viera al guía más cerca y no arrancara. Con el guía con su script (17:13): en las curvas se acercaba a 0,28 m y perdía al guía por el lado: suavizado 0,5 -> 0,3 (frena antes) y suelo_margen_m 0 -> 0,05. 17:13 en la curva, con w = 0,38 rad/s pedidos durante 6 s avanzando a ~0,05 m/s giró mucho menos de lo esperado (~130°): avanzando el Robobo gira menos que sobre sí mismo. correccion_w_marcha = 1,0 provisional (medir con el arco de --motores). Arco de --motores (v 0,08, w 0,3, 4 s, correccion 1,0): giró ~80° en vez de 70°: correccion_w_marcha = 0,85 (con 0,38 en marcha giraba la mitad de lo pedido). 9/12: recalibrada la distancia (suelo_a, suelo_f0); suelo_margen_m 0,05 -> 0. 9/12 tarde: suelo_margen_m 0 -> -0,08 (que vaya ~8 cm más cerca, el guía se escapaba por el borde en las curvas); suavizado 0,3 -> 0. 9/12: chocó con el guía parado: pegado, la base sale de la imagen, la distancia mínima medible es 0,28 m y con margen -0,08 parecía 0,36 (tamaño 0,77, no frena). Ahora tamaño 1 si la base toca el borde inferior y margen -0,04. 9/12: sin choques (336 pasos), pero se come las curvas a la izquierda (desplazamiento +0,8/+0,9 hacia dentro): correccion_w_marcha 0,85 -> 0,75. 9/12: con 0,75 se abre hacia la pared y tocó al guía al arrancar: correccion_w_marcha 0,8, suelo_margen_m 0. 9/12: con 0,8 412 pasos sin choque, oscila algo en recta (desplazamiento +-0,4): suavizado 0 -> 0,15. 9/12: vuelta a correccion_w_marcha 0,85 (en la pista va mejor que 0,8). 9/12: c4_cnn3 va peor, se queda c4_ruido. suelo_margen_m 0 -> -0,06 para ir más cerca del guía (en las curvas se le escapaba por el borde). 9/12: suelo_margen_m 0 -> -0,06 (más cerca para que el guía no se salga de la imagen en las curvas; el tope de tamaño 1 con la base en el borde evita el choque). 9/12: chocó con margen -0,06: pegado, la base se confundió con la pegatina del móvil del guía (d 0,28 -> 0,56 de golpe) y aceleró. Límite suelo_salto_max_m 0,05 por imagen. 9/12: más cerca (margen -0,06) mejora curvas pero empeora rectas (choca con guía y pared): factor_w_recta 0,7 con curv_recta 0,22. 9/12: con factor_w_recta 0,7 va muy a la izquierda (desplazamiento +0,7/+0,9): 0,85. 9/12: con factor 0,85 va pegado a la derecha; en recta el ángulo corregido sigue en +0,1/+0,2 y la política gira a la derecha con ángulo positivo (probar_politica): cnn_sesgo_angulo 0,15 -> 0,25. 9/12 final: vuelta a la configuración de la mejor vuelta (img_161507: 0,85, suavizado 0, margen -0,04, sesgo ángulo 0,15), manteniendo los arreglos de seguridad (tamaño 1 con la base en el borde, límite de salto 0,03 m, freno 0,37 m). Cada vuelta varía mucho con el guía: los cambios pequeños no se distinguen con una sola vuelta. 9/12: CNN del carril v2 (reentrenada con ~900 imágenes de la cámara del robot, solo segmentación): con el robot centrado da desp -0,01 / áng +0,04 (v1: -0,17 / +0,34); sesgos 0 / 0,04. Para volver a la v1: cnn_modelo modelos/cnn_carril_v1.onnx, sesgos -0,10 / 0,15. 9/12: guía con YOLO (metodo yolo): misma detección que la CNN propia y distancia por el borde inferior de la caja, mucho más estable de cerca (saltos >10 cm: 0,6 % frente a 4,4 %). yolo_suelo_a/_f0 provisionales (ajustados contra la distancia por suelo de hoy): repetir --guia 0.30/0.45/0.60. Para volver: metodo \"cnn\". 9/12: en curva el seguidor se queda atrás y el guía se escapa por el borde: suelo_margen_lado_m -0,12 (desde |x| 0,3, completo en 0,6); en recta, igual. El freno a 0,37 m reales sigue mandando. 10/12: recalibrado (móvil movido): yolo_suelo 186,1 / 14,7; sesgos carril -0,11 / 0,15. c4_curva_cero peor en el real (arranca a 0,2 m/s, choca). c4_ruido: en la 2.ª curva iba por dentro con el guía cerca y a un lado (0,38 m) y el margen de lado se lo hacía ver a 0,54: aceleró y lo adelantó. lado_d_min 0,45: ese margen solo con el guía a más de 0,45 m. 10/12: con eso 400 pasos completos, pero en el siguiente arrancó a 0,18 m/s contra el guía y el freno de 0,37 m llegó tarde (chocó): t_freno_s 0,6 (v <= (d - 0,37) / 0,6; con 0,8 habría frenado en el 18 % de los pasos de la vuelta buena). Con 0,6 va peor (se queda atrás en las curvas, guía al borde 36 %): quitado; el arranque se cuida colocando el guía ya en marcha. 10/12: con el guía cortado por el borde lateral (56 % en curva) la x sale ~0,12 más centrada; NO se corrige (yolo_ancho_d quitado): en simulación la CNN del guía también daba el centro de la parte visible y la política aprendió con eso. 10/12 13:30 calibración completa (móvil recolocado, baterías cargadas): giro 2 s a 0,3 rad/s 45° (34° esperados): correccion_w 0,38 -> 0,29; arco 80° (70°): correccion_w_marcha 0,85 -> 0,74; avance a 0,10 m/s 3 s 48 cm (30): correccion_v 0,625 (nuevo); yolo_suelo 639/474/376 px a 0,30/0,45/0,60 -> 156,5 / 119,6; carril centrado (3 sitios) desp bruto -0,28/-0,21/-0,27, ang +0,05/+0,08/+0,04, con ±5 cm ajuste -0,19: sesgos -0,19 / 0,06 (escalas sin tocar: las poses de ±5 cm y ±15° salen asimétricas). Contacto a 0,22 m entre centros (d mínima medible 0,30). Separación con el guía parado antes de esto: se paró a 0,32 y 0,27 m. Con todo: 2 vueltas de 400 pasos sin choque y separación 0,38 m, pero en recta se queda lejos (tamaño < 0,40 el 51-63 % del tiempo) pidiendo ya ~0,18 m/s: el guía (hasta 0,22 m/s) va más rápido que el máximo de la política (0,20). correccion_v 0,625 -> 0,75 (máximo real ~0,24 m/s): en recta mejor (lejos 18-29 %) pero peor en carril y curvas (2 de 3 vueltas mal). Punto medio: 0,7; tampoco: vuelta a 0,625. Ángulo del carril en curva: real +0,2/+0,33, simulación -0,05/-0,25. Con el robot quieto, centrado y tangente en la curva: ángulo +0,04 / +0,41 / +0,37; en las imágenes solo se ve la línea exterior (la discontinua queda fuera del campo de la cámara): error de la CNN, no del robot. cnn_angulo_max_curva 0,0 (en curva el ángulo no pasa de 0 hacia dentro). Con eso se come la curva: el desplazamiento en curva también sale sesgado (+0,08/+0,26/+0,40 centrado) y el error del ángulo lo compensaba. cnn_curva_sesgo [0,7, 0,8] desde |curvatura| 0,1. Se la sigue comiendo: quitados cnn_angulo_max_curva y cnn_curva_sesgo (vuelta a la configuración de las 2 vueltas completas: correccion_v 0,625, sin correcciones en curva). Así se abre a la derecha; con tope + [0,7, 0,8] se cierra algo de más: punto medio sin tope y cnn_curva_sesgo [0,35, 0,75] (a medio camino en desplazamiento y ángulo): va bien. anticipo_s 0 -> 0,8 (que arranque antes tras las paradas): va peor, vuelta a 0",
     "correccion_w": 0.29,
     "correccion_w_marcha": 0.74,
     "correccion_v": 0.625,

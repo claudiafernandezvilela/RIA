@@ -33,8 +33,8 @@ Salidas:
     modelos/cnn_carril.onnx    red para cv2.dnn (la carga percepcion_carril.py)
     modelos/cnn_carril.pt      pesos de torch
     modelos/cnn_carril.json    parámetros de etiquetas, entrada y métricas
-    registros/cnn_carril_entrenamiento.csv   pérdidas por iteración
-    registros/cnn_carril_prueba.csv          predicción por imagen de prueba
+    logs/cnn_carril_entrenamiento.csv   pérdidas por iteración
+    logs/cnn_carril_prueba.csv          predicción por imagen de prueba
     figuras/cnn_carril_*.png
 """
 
@@ -245,8 +245,8 @@ def entrenar(args):
                                        ).mean(0) @ torch.tensor([1.0, 1.0, 0.5], device=dev)
         return ls + args.peso_reg * lr_ + 0.5 * lv, ls, lr_, lv
 
-    os.makedirs(os.path.join(DIR, 'registros'), exist_ok=True)
-    reg_csv = os.path.join(DIR, 'registros', 'cnn_carril_entrenamiento.csv')
+    os.makedirs(os.path.join(DIR, 'logs'), exist_ok=True)
+    reg_csv = os.path.join(DIR, 'logs', 'cnn_carril_entrenamiento.csv')
     f_log = open(reg_csv, 'w', newline='')
     log = csv.writer(f_log)
     log.writerow(['iteracion', 'lr', 'perdida', 'seg', 'reg', 'validez',
@@ -349,11 +349,11 @@ def evaluar(args, info_ent=None):
                       rc['validez'], rc['valido'], rc['desplazamiento'], rc['angulo'], rc['curvatura'],
                       ro['validez'], ro['valido'], ro['desplazamiento'], ro['angulo'],
                       ro['curvatura'] * k_cv])
-    os.makedirs(os.path.join(DIR, 'registros'), exist_ok=True)
+    os.makedirs(os.path.join(DIR, 'logs'), exist_ok=True)
     cab = ['imagen', 'tipo', 'v_desp', 'v_ang', 'v_curv', 'v_valido',
            'cnn_validez', 'cnn_valido', 'cnn_desp', 'cnn_ang', 'cnn_curv',
            'cv_validez', 'cv_valido', 'cv_desp', 'cv_ang', 'cv_curv']
-    with open(os.path.join(DIR, 'registros', 'cnn_carril_prueba.csv'), 'w', newline='') as f:
+    with open(os.path.join(DIR, 'logs', 'cnn_carril_prueba.csv'), 'w', newline='') as f:
         w = csv.writer(f)
         w.writerow(cab)
         for r in filas:

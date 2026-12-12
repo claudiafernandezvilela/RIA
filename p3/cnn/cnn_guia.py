@@ -461,8 +461,8 @@ def entrenar(args):
                d['sim']['Y'][d['sim']['val']] if k == 'sim' else etiquetas_val_real(d))
            for k in d}
 
-    os.makedirs(os.path.join(DIR, 'registros'), exist_ok=True)
-    ruta_log = os.path.join(DIR, 'registros', 'cnn_guia_entrenamiento.csv')
+    os.makedirs(os.path.join(DIR, 'logs'), exist_ok=True)
+    ruta_log = os.path.join(DIR, 'logs', 'cnn_guia_entrenamiento.csv')
     campos = ['iteracion', 'lr', 'perdida', 'calor', 'desfase', 'ancho']
     for k in val:
         campos += ['{}_{}'.format(k, m) for m in ('precision', 'exhaustividad', 'mae_x', 'mae_tamano')]

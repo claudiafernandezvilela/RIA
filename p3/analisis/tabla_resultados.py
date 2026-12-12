@@ -3,10 +3,10 @@
 Práctica 3 — Tablas de las evaluaciones en simulación (C4) para la memoria.
 Lee eval/<carpeta>/episodios.csv (resumen por episodio) y los CSV por paso
 (separación al guía) y escribe:
-  evaluacion/tabla_sim.md / .csv        evolución de los modelos
-  evaluacion/tabla_robustez.md / .csv   c4_cnn3 y c4_ruido evaluados sin
-                                        ruido y con cada perfil perfil_eval_*
-                                        (eval/<etiqueta>_<sufijo>/); solo las
+  eval/tabla_sim.md / .csv        la política final en C4
+  eval/tabla_robustez.md / .csv   c4_ruido evaluado sin
+                                        ruido y con perfiles de ruido fijo
+                                        (eval/pruebas_robustez/<etiqueta>_<sufijo>/); solo las
                                         evaluaciones que existan
 
     python3 analisis/tabla_resultados.py
@@ -20,11 +20,7 @@ DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))   # p3/
 
 # (nombre en la tabla, carpeta, modelo en episodios.csv, prefijo de los CSV por paso)
 FILAS = [
-    ('c4_s1 (carril clásico, guía detected_object)', 'c4_s1', 'p3_sac_c4_s1', 'p3_sac_c4_s1_c4'),
-    ('c4_cnn (CNN carril, guía detected_object)', 'c4_cnn', 'p3_sac_c4_cnn', 'p3_sac_c4_cnn_c4'),
-    ('c4_cnn + CNN guía v1 (sin reentrenar)', 'c4_cnn_guia', 'p3_sac_c4_cnn', 'p3_sac_c4_cnn_c4'),
-    ('c4_cnn2_cero (CNN guía v1, k_buscar)', 'c4_cnn2_cero', 'p3_sac_c4_cnn2_cero', 'p3_sac_c4_cnn2_cero_c4'),
-    ('c4_cnn3 (CNN guía v2, k_buscar)', 'c4_cnn3', 'p3_sac_c4_cnn3', 'p3_sac_c4_cnn3_c4'),
+    ('c4_ruido (política final)', 'c4_ruido', 'p3_sac_c4_ruido', 'p3_sac_c4_ruido_c4'),
 ]
 N_EP = 5   # últimos N episodios de cada modelo
 
@@ -34,7 +30,7 @@ def cuantil(s, p):
 
 
 # Tabla de robustez: modelos (filas) y condiciones de evaluación (columnas)
-MODELOS_ROBUSTEZ = ['c4_cnn3', 'c4_ruido']
+MODELOS_ROBUSTEZ = ['c4_ruido']
 CONDICIONES = [('sin ruido', ''), ('tamaño ×0,8', 'tam080'), ('tamaño ×1,25', 'tam125'),
                ('motores 80 % + retraso', 'actuadores'), ('ruido por paso', 'ruido')]
 
@@ -83,8 +79,8 @@ def resumen(carpeta, modelo, prefijo):
 
 def main():
     res = [(nombre, resumen(c, m, p)) for nombre, c, m, p in FILAS]
-    os.makedirs(os.path.join(DIR, 'evaluacion'), exist_ok=True)
-    with open(os.path.join(DIR, 'evaluacion', 'tabla_sim.csv'), 'w', newline='') as f:
+    os.makedirs(os.path.join(DIR, 'eval'), exist_ok=True)
+    with open(os.path.join(DIR, 'eval', 'tabla_sim.csv'), 'w', newline='') as f:
         w = csv.writer(f)
         claves = list(res[0][1])
         w.writerow(['modelo'] + claves)
@@ -106,7 +102,7 @@ def main():
                 ', '.join('{}: {} ep.'.format(c, r['episodios_por_paso'])
                           for (_, c, _, _), (_, r) in zip(FILAS, res))))
     texto = '\n'.join(lineas) + '\n' + nota
-    with open(os.path.join(DIR, 'evaluacion', 'tabla_sim.md'), 'w') as f:
+    with open(os.path.join(DIR, 'eval', 'tabla_sim.md'), 'w') as f:
         f.write(texto)
     print(texto)
     robustez()
@@ -116,7 +112,7 @@ def robustez():
     filas, celdas = [], {}
     for et in MODELOS_ROBUSTEZ:
         for nombre, suf in CONDICIONES:
-            carpeta = et + ('_' + suf if suf else '')
+            carpeta = os.path.join('pruebas_robustez', et + '_' + suf) if suf else et
             r = resumen(carpeta, 'p3_sac_' + et, 'p3_sac_{}_c4'.format(et))
             if r is not None:
                 celdas[et, suf] = r
@@ -125,7 +121,7 @@ def robustez():
     if not celdas:
         print('(tabla de robustez: aún no hay evaluaciones)')
         return
-    with open(os.path.join(DIR, 'evaluacion', 'tabla_robustez.csv'), 'w', newline='') as f:
+    with open(os.path.join(DIR, 'eval', 'tabla_robustez.csv'), 'w', newline='') as f:
         w = csv.writer(f)
         w.writerow(['modelo', 'condicion'] + list(next(iter(celdas.values()))))
         w.writerows(filas)
@@ -144,9 +140,9 @@ def robustez():
                 r['completos'], r['episodios'], ' (' + fallos + ')' if fallos else '',
                 r['sep_mediana_m'], r['sep_p10_m'], r['sep_p90_m'], r['sep_menor_035_pct']))
         lineas.append('| {} | {} |'.format(et, ' | '.join(c)))
-    texto = '\n'.join(lineas) + ('\n\nCada condición es un perfil perfiles/perfil_eval_*.json con '
+    texto = '\n'.join(lineas) + ('\n\nCada condición es un perfil de evaluación con '
                                  'valores fijos (ruido.py); sep = separación mediana [p10–p90].\n')
-    with open(os.path.join(DIR, 'evaluacion', 'tabla_robustez.md'), 'w') as f:
+    with open(os.path.join(DIR, 'eval', 'tabla_robustez.md'), 'w') as f:
         f.write(texto)
     print(texto)
 

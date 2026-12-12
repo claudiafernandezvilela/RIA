@@ -1,5 +1,5 @@
 {
-  "_comentario": "Perfil de simulación (RoboboSim, RoboboCity, guía en C4) con el que se entrenó la política final c4_cnn3: carril y guía detectados con las CNN propias (carril.metodo y guia.metodo = \"cnn\"). Bloques: camara, guia, carril, politica, seguridad y entrenamiento (este último solo en simulación: información privilegiada para recompensa, fin de episodio y métricas; nunca en la observación). Las claves de la visión clásica del carril se conservan (con metodo = \"opencv\" se vuelve a ella). Las claves '_cambios*' recogen cómo se llegó a cada valor (c4_s1 -> c4_s2 ... c4_cnn3); el perfil exacto de cada modelo está guardado junto a él en modelos/p3_sac_<etiqueta>.json. Unidades en '_unidades' de cada bloque.",
+  "_comentario": "Perfil de simulación (RoboboSim, RoboboCity, guía en C4) con el que se entrenó c4_cnn3 (primera fase) y se evalúa la política final c4_ruido (c4_cnn3 afinada con este perfil más el bloque ruido): carril y guía detectados con las CNN propias (carril.metodo y guia.metodo = \"cnn\"). Bloques: camara, guia, carril, politica, seguridad y entrenamiento (este último solo en simulación: información privilegiada para recompensa, fin de episodio y métricas; nunca en la observación). Las claves de la visión clásica del carril se conservan (con metodo = \"opencv\" se vuelve a ella). El perfil exacto de cada modelo está guardado junto a él en modelos/p3_sac_<etiqueta>.json. Unidades en '_unidades' de cada bloque.",
   "camara": {
     "_unidades": {
       "tilt": "grados (90 = horizontal; el simulador recorta a 105)",
@@ -128,12 +128,10 @@
     "salida_suelo": true,
     "z_ref_suelo": 0.6,
     "curvatura_suelo_max": 1.0,
-    "_cambios_c4_s3": "Detector de carril para curvas (capturas/curvas, figuras/carril_curvas.png): modo borde y salidas sobre el suelo. Con 240 imágenes con verdad: carril válido en curva 47 -> 86 %, en recta 82 -> 100 %; correlación del desplazamiento con el lateral real 0,24 -> 0,49 (curva) y 0,12 -> 0,82 (recta).",
     "filtro_alfa": 0.3,
     "filtro_salto_max": 2.0,
     "filtro_mantener_pasos": 3,
     "filtro_decaimiento": 0.7,
-    "_cambios_c4_s4": "Filtro temporal (FiltroCarril). En la evaluación de c4_s3, en la primera curva el desplazamiento saltaba de -0,76 a +1,0 entre pasos seguidos y la validez de 0,15 a 0,77; con esa observación la política frenaba. Probado fuera de línea con esos dos episodios, correlación del desplazamiento con la distancia real al carril: sin filtro 0,46 y 0,14 en curva, 0,76 y 0,79 en recta; media exponencial alfa 0,3: 0,75 y 0,42 en curva, 0,86 y 0,89 en recta (alfa 0,2 da algo más pero con más retraso; rechazar saltos > 0,6 empeoraba porque a veces el valor que salta es el correcto).",
     "metodo": "cnn",
     "cnn_modelo": "modelos/cnn_carril.onnx",
     "cnn_recorte_y": [
@@ -165,8 +163,7 @@
     "w_max": 0.4,
     "signo_w": 1,
     "delta_tamano_max": 0.1,
-    "modelo": "modelos/p3_sac_c4_cnn3.zip",
-    "_cambios": "v_max 0,30 -> 0,20 m/s. En los registros el guía va a 0,05 m/s de media y 0,12 como máximo; el seguidor llegaba a 0,27 m/s y avanzaba a tirones (de 0 a 0,15 m/s entre pasos). Con 0,20 sigue teniendo margen para alcanzarlo y en cada paso de 0,2 s avanza como mucho 4 cm en vez de 6."
+    "modelo": "modelos/p3_sac_c4_ruido.zip"
   },
   "seguridad": {
     "_unidades": {
@@ -232,12 +229,7 @@
     "r_choque": -10.0,
     "r_perdido": -10.0,
     "premios_sep_max_m": 0.65,
-    "_cambios": "Recompensa de c4_s2: k_salida_carril 1 -> 3, k_centrado_guia 0,3 -> 0,1, fuera_carril_max_m 0,30 -> 0,20, para que no corte la curva por dentro.",
-    "_cambios_c4_s4": "premios_sep_max_m 0,65 (= sep_objetivo + tolerancia lejos, donde el premio de distancia ya es 0). En la evaluación de c4_s3 el seguidor se paraba antes de la primera curva (v = 0 durante 20 pasos seguidos) viendo al guía y dentro del carril, y seguía ganando +0,4-0,6 por paso hasta que la separación llegaba a 1 m (guía perdido).",
-    "_cambios_c4_s5": "k_centrado_guia 0,1 -> 0,3 y fuera_carril_max_m 0,20 -> 0,30 (los valores originales). En la evaluación de c4_s4 el seguidor entraba en la curva, el guía se le iba por el borde izquierdo de la imagen (guia_x = -1) y giraba a la derecha hasta salirse por fuera; con fin de episodio a 0,20 m no llegaba a aprender a corregir. La primera curva (recorrido_guia.csv) gira 90 grados en 0,85 m, radio ~0,55 m: yendo hacia el guía a 0,45 m solo se corta ~5 cm por dentro (sagita de la cuerda), menos que el semiancho de 0,12 m, así que seguir al guía basta para no salirse. Se mantienen k_salida_carril 3, premios_sep_max_m, el filtro y el detector de c4_s4.",
     "k_buscar": 0.5,
-    "buscar_x_min": 0.2,
-    "_cambios_c4_cnn2": "Afinado de c4_cnn (continuar, sin buffer) con el guía detectado por la CNN propia (como en el real) y k_buscar 0,5. En la evaluación de c4_cnn con la CNN del guía (eval/c4_cnn_guia), los 2 episodios perdidos fueron iguales: en una curva a la izquierda el guía salía por el borde izquierdo (x = -0,5 / -0,7), la política se paraba (v ~ 0) y alternaba w = +0,3 / -0,3 cada paso hasta que la separación pasaba de 1 m. La última x vista está en la observación; el premio enseña a usarla.",
-    "_cambios_c4_cnn3": "CNN del guía v2. En la evaluación de c4_cnn2_cero los dos fallos venían del tamaño del guía: con la v1 (ancho aprendido de las cajas de detected_object, que en simulación varían x3 a la misma distancia) el tamaño casi no cambiaba entre 0,35 y 0,6 m (0,71 frente a 0,62 en bucle cerrado); la política pasaba el 12 % del tiempo a 0,25-0,35 m (objetivo 0,45), chocó en una curva y en otro episodio se quedó parada con el tamaño en ~0,65 mientras la separación real pasaba de 0,47 a 0,93 m."
+    "buscar_x_min": 0.2
   }
 }

@@ -1,0 +1,6 @@
+modelo,condicion,episodios,completos,contacto,guia_perdido,fuera_de_carril,atasco,fuera_carril_pct,salidas_carril,paradas,guia_visible_pct,sep_mediana_m,sep_p10_m,sep_p90_m,sep_min_m,sep_menor_035_pct,sep_mayor_065_pct,episodios_por_paso
+c4_ruido,sin ruido,5,5,0,0,0,0,0.000,0,27/27,99.760,0.469,0.403,0.539,0.346,0.520,0.360,5
+c4_ruido,"tamaño ×0,8",3,3,0,0,0,0,0.000,0,13/13,100.000,0.381,0.324,0.441,0.238,22.867,0.267,3
+c4_ruido,"tamaño ×1,25",3,3,0,0,0,0,0.000,0,23/23,98.400,0.578,0.505,0.671,0.398,0.000,16.400,3
+c4_ruido,motores 80 % + retraso,3,3,0,0,0,0,0.000,0,14/14,99.267,0.507,0.414,0.605,0.345,0.400,4.533,3
+c4_ruido,ruido por paso,3,3,0,0,0,0,0.000,0,15/15,94.467,0.475,0.399,0.552,0.275,1.200,0.467,3
