@@ -60,19 +60,21 @@ def main():
     ap.add_argument('--salida', default=os.path.join(DIR, 'figuras', 'entrenamiento.png'))
     args = ap.parse_args()
 
-    fig, (a, b) = plt.subplots(2, 1, figsize=(10, 7), sharex=True)
+    # Tamaño al que sale en la memoria (ancho del texto), para que la letra se lea
+    plt.rcParams.update({'font.size': 8, 'axes.titlesize': 9})
+    fig, (a, b) = plt.subplots(2, 1, figsize=(6.5, 4.3), sharex=True)
     inicio = 0
     fin_ep, causas, fines = [], [], []
     for i, (nombre, fichero) in enumerate(FASES):
         filas = leer(os.path.join(DIR, 'logs', fichero))
         x = inicio + np.cumsum([r['l'] for r in filas])
         rec = [r['r'] for r in filas]
-        a.scatter(x, rec, s=10, alpha=0.35, color=f'C{i}', label=f'{nombre}: recompensa por episodio')
-        a.plot(x, media_movil(rec), color=f'C{i}', lw=2, label=f'{nombre}: media móvil ({VENTANA} ep.)')
+        a.scatter(x, rec, s=7, alpha=0.4, color=f'C{i}', label=f'{nombre}: episodio')
+        a.plot(x, media_movil(rec), color=f'C{i}', lw=2, label=f'{nombre}: media de {VENTANA}')
         if i > 0:
             for eje in (a, b):
                 eje.axvline(inicio, color='k', ls=':', lw=1)
-            a.annotate('  inicio del afinado', (inicio, 1), xycoords=('data', 'axes fraction'), va='top', fontsize=9)
+            a.annotate('  inicio del afinado', (inicio, 1), xycoords=('data', 'axes fraction'), va='top', fontsize=8)
         fin_ep += list(x)
         causas += [r['causa'] for r in filas]
         inicio = x[-1]
@@ -94,19 +96,20 @@ def main():
         b.bar(centros, n, width=anchos, bottom=base, color=color, label=etiqueta)
         base += n
 
-    a.set_ylabel('recompensa del episodio (adimensional)')
+    a.set_ylabel('recompensa (adimensional)')
     a.set_title('(a) Recompensa por episodio durante el entrenamiento')
     a.grid(alpha=0.3)
-    a.set_ylim(-420, 720)
-    a.legend(fontsize=8, loc='lower center', ncol=2)
-    b.set_ylabel(f'episodios en cada tramo de {TRAMO} pasos')
+    a.set_ylim(-470, 720)
+    a.legend(fontsize=7.5, loc='lower center', ncol=2, columnspacing=1.0)
+    b.set_ylabel(f'episodios por {TRAMO} pasos')
     b.set_xlabel('pasos de entrenamiento acumulados (1 paso = 1 orden cmd_vel)')
     b.set_title('(b) Cómo terminan los episodios')
     b.grid(alpha=0.3)
-    b.legend(fontsize=8, ncol=3, loc='upper center')
-    fig.suptitle('Entrenamiento SAC de la política final en simulación (configuración C4)')
+    b.set_ylim(0, 68)                  # hueco para la leyenda
+    b.legend(fontsize=7.5, ncol=3, loc='upper center')
+    fig.suptitle('Entrenamiento SAC de la política final en simulación (configuración C4)', fontsize=9.5)
     fig.tight_layout()
-    fig.savefig(args.salida, dpi=150)
+    fig.savefig(args.salida, dpi=300)
     print('figura:', args.salida)
 
 

@@ -29,6 +29,7 @@ tipo, así que capturar más simulación no diluye las reales):
 Uso (en el Mac, con torch; usa MPS si lo hay):
     python3 cnn/cnn_carril.py --entrenar            # entrena, exporta y evalúa
     python3 cnn/cnn_carril.py --evaluar             # solo evalúa modelos/cnn_carril.onnx
+    python3 cnn/cnn_carril.py --figura              # redibuja la figura con el CSV de prueba
 Salidas:
     modelos/cnn_carril.onnx    red para cv2.dnn (la carga percepcion_carril.py)
     modelos/cnn_carril.pt      pesos de torch
@@ -405,26 +406,29 @@ def figura_prueba(A, tipos, args):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
-    fig, ejes = plt.subplots(1, 3, figsize=(13, 4.2))
+    # Tamaño al que sale en la memoria (ancho del texto), para que la letra se lea
+    plt.rcParams.update({'font.size': 8, 'axes.titlesize': 9})
+    fig, ejes = plt.subplots(1, 3, figsize=(6.5, 2.9))
     titulos = ['Desplazamiento lateral', 'Ángulo del carril', 'Curvatura']
-    unidades = ['semianchos de carril (0,12 m)', '× 45°', '× 2,5 m⁻¹']
+    unidades = ['semianchos, 0,12 m', '× 45°', '× 2,5 m⁻¹']
     for j, ax in enumerate(ejes):
-        for nombre, c, color in (('Visión clásica (OpenCV)', 9, '#999999'), ('CNN', 4, '#1f5fbf')):
+        for nombre, c, color in (('OpenCV', 9, '#999999'), ('CNN', 4, '#1f5fbf')):
             for tramo, marca in (('recta', 'o'), ('curva', '^')):
                 m = (tipos == tramo) & (A[:, c + 1] > 0.5)
-                ax.scatter(A[m, j], A[m, c + 2 + j], s=14, marker=marca, color=color, alpha=0.6,
-                           label='{} – {}'.format(nombre, tramo))
-        ax.plot([-1, 1], [-1, 1], 'k--', lw=0.8)
+                ax.scatter(A[m, j], A[m, c + 2 + j], s=7, marker=marca, color=color, alpha=0.6,
+                           label='{}, {}'.format(nombre, tramo))
+        ax.plot([-1, 1], [-1, 1], 'k--', lw=0.8, label='ideal')
         ax.set_xlim(-1.05, 1.05); ax.set_ylim(-1.05, 1.05)
         ax.set_title(titulos[j])
-        ax.set_xlabel('Verdad del simulador ({})'.format(unidades[j]))
-        ax.set_ylabel('Estimación ({})'.format(unidades[j]))
+        ax.set_xlabel('verdad ({})'.format(unidades[j]))
+        ax.set_ylabel('estimación' if j == 0 else '')
         ax.grid(alpha=0.3)
-    ejes[0].legend(fontsize=7, loc='upper left')
-    fig.suptitle('Carril estimado frente a la verdad en las imágenes de prueba (solo las dadas por válidas)')
-    fig.tight_layout()
+    fig.legend(*ejes[0].get_legend_handles_labels(), fontsize=8, ncol=5, loc='lower center',
+               columnspacing=1.0, handletextpad=0.3)
+    fig.suptitle('Carril estimado frente a la verdad del simulador (240 imágenes de prueba)', fontsize=9.5)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
     os.makedirs(os.path.join(DIR, 'figuras'), exist_ok=True)
-    fig.savefig(os.path.join(DIR, 'figuras', 'cnn_carril_prueba.png'), dpi=150)
+    fig.savefig(os.path.join(DIR, 'figuras', 'cnn_carril_prueba.png'), dpi=300)
     plt.close(fig)
 
 
@@ -471,6 +475,8 @@ def main():
     modo = ap.add_mutually_exclusive_group(required=True)
     modo.add_argument('--entrenar', action='store_true')
     modo.add_argument('--evaluar', action='store_true')
+    modo.add_argument('--figura', action='store_true',
+                      help='solo redibuja la figura con logs/cnn_carril_prueba.csv')
     ap.add_argument('--perfil', default=os.path.join(DIR, 'perfiles', 'perfil_sim.json'))
     ap.add_argument('--perfil-opencv', default=os.path.join(DIR, 'perfiles', 'perfil_sim.json'),
                     help='perfil con la visión clásica con la que se compara')
@@ -489,6 +495,11 @@ def main():
     ap.add_argument('--cada', type=int, default=250, help='iteraciones entre validaciones')
     ap.add_argument('--semilla', type=int, default=0)
     args = ap.parse_args()
+    if args.figura:
+        with open(os.path.join(DIR, 'logs', 'cnn_carril_prueba.csv')) as f:
+            filas = list(csv.reader(f))[1:]
+        figura_prueba(np.array([r[2:] for r in filas], float), np.array([r[1] for r in filas]), args)
+        return
     p = cargar_perfil(args.perfil)['carril']
     args.ancho, args.alto = p['cnn_entrada']
     info = entrenar(args) if args.entrenar else None
